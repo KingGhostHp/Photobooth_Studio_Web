@@ -14,6 +14,7 @@ import {
   PackageOptions,
 } from "./studio/Storefront";
 import { ErrorState, Empty } from "./studio/UI";
+import { Wordmark } from "./studio/Brand";
 import Checkout from "./studio/Checkout";
 import Lookup from "./studio/Lookup";
 const Admin = lazy(() => import("./studio/Admin"));
@@ -37,6 +38,17 @@ export default function App() {
       : [];
   });
   const [cartOpen, setCartOpen] = useState(false);
+  const [favorites, setFavorites] = useState(() => {
+    const ids = stored("aura-favorites", []);
+    return Array.isArray(ids) ? [...new Set(ids)] : [];
+  });
+  const toggleFavorite = (id) => {
+    const next = favorites.includes(id)
+      ? favorites.filter((savedId) => savedId !== id)
+      : [...favorites, id];
+    setFavorites(next);
+    save("aura-favorites", next);
+  };
   const [product, setProduct] = useState(null);
   const [pkg, setPkg] = useState(null);
   const [toast, setToast] = useState("");
@@ -126,7 +138,8 @@ export default function App() {
     switch (location.path) {
       case "/":
         page = (
-          <Home catalog={catalog} onProduct={setProduct} onPackage={setPkg} />
+          <Home catalog={catalog} onProduct={setProduct} onPackage={setPkg}
+            favorites={favorites} onFavorite={toggleFavorite} />
         );
         break;
       case "/costumes":
@@ -135,6 +148,8 @@ export default function App() {
             key={location.query}
             catalog={catalog}
             onSelect={setProduct}
+            favorites={favorites}
+            onFavorite={toggleFavorite}
             query={location.query}
           />
         );
@@ -198,7 +213,7 @@ export default function App() {
               </div>
             ) : !catalog ? (
               <div className="container page-space loading-catalog">
-                <span className="wordmark">aura✳</span>
+                <span className="wordmark"><Wordmark /></span>
                 <p>Đang chuẩn bị những điều đẹp đẽ…</p>
                 <div className="loading-line" />
               </div>

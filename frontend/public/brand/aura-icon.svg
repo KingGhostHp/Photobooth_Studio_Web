@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="512" height="512" viewBox="-52 -52 104 104" fill="#ad583c">
+  <title>Aura Studio</title>
+  <path id="blade" d="M-6-13C2-24-18-42-2-49C5-52 13-46 13-38C13-28 3-18-6-13Z"/>
+  <use xlink:href="#blade" transform="rotate(45)"/>
+  <use xlink:href="#blade" transform="rotate(90)"/>
+  <use xlink:href="#blade" transform="rotate(135)"/>
+  <use xlink:href="#blade" transform="rotate(180)"/>
+  <use xlink:href="#blade" transform="rotate(225)"/>
+  <use xlink:href="#blade" transform="rotate(270)"/>
+  <use xlink:href="#blade" transform="rotate(315)"/>
+</svg>

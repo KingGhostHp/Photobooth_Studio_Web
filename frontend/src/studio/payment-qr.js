@@ -1,8 +1,11 @@
+export function hasPaymentRecipient(bank) {
+  return Boolean(bank?.accountNumber && bank.accountHolder?.trim() && bank.bankBin);
+}
+
 export function paymentQrUrl(bank, amount, reference) {
-  if (!bank || amount <= 0) return null;
+  if (!hasPaymentRecipient(bank) || !(amount > 0) || !reference) return null;
   if (bank.qrType === "custom_image" && bank.customQrImage)
     return bank.customQrImage;
-  if (!bank.accountNumber || !bank.bankBin || !reference) return null;
 
   const url = new URL("https://vietqr.app/img");
   url.search = new URLSearchParams({

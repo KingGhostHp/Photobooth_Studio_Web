@@ -4,6 +4,8 @@ Ngày: 04/11/2026. Đây là tài liệu phiên bản hiện tại; `docs/projec
 
 ## Hướng sản phẩm
 
+Hạ tầng hiện tại hỗ trợ [Prisma Postgres với Render và Vercel](prisma-postgres.md). Xem hướng dẫn này trước khi chuyển dữ liệu hoặc thay `DATABASE_URL`.
+
 Giữ React vì dự án đã dùng React 19. Xây mới storefront và khung quản trị, tách nghiệp vụ nhạy cảm khỏi file server lớn.
 
 - Màu kem/mực/đất nung, chữ Be Vietnam Pro và Playfair Display; ảnh cổ phục, áo dài và vest có sẵn trong repo.

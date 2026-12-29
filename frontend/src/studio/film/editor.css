@@ -1,0 +1,77 @@
+.film-editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: 28px;
+  align-items: center;
+  max-width: 1120px;
+}
+.film-editor fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.film-editor legend { font-size: 16px; font-weight: 600; margin-bottom: 14px; }
+.film-slots {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+}
+.film-slots button {
+  padding: 2px;
+  border: 2px solid transparent;
+  position: relative;
+  border-radius: 6px;
+}
+.film-slots button[aria-pressed=true] { border-color: var(--accent); }
+.film-slots span {
+  position: absolute;
+  bottom: 4px;
+  left: 4px;
+  padding: 1px 4px;
+  border-radius: 0 4px 0 3px;
+  font-size: 10px;
+  background: #181811bb;
+  color: white;
+}
+.film-editor fieldset canvas { display: block; width: 100%; border-radius: 3px; }
+.film-selection, .film-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 15px;
+}
+.film-selection strong { margin-right: 6px; }
+.film-selection .button { margin-left: auto; }
+.film-editor button:disabled { opacity: .45; cursor: default; }
+.film-crop {
+  display: grid;
+  grid-template-columns: minmax(92px, 30%) 1fr;
+  align-items: center;
+  gap: 20px;
+  margin: 14px 0;
+}
+.film-crop label { font-size: 12px; display: block; }
+.admin-shell .film-crop input[type=range] {
+  display: block;
+  width: 100%;
+  min-height: 26px;
+  padding: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+  box-shadow: none;
+}
+.film-editor .muted, .film-editor .text-link { font-size: 11px; }
+.film-actions { padding-top: 15px; border-top: 1px solid var(--line); }
+.film-actions .text-link { margin-right: auto; }
+@media (max-width: 980px) {
+  .film-editor { grid-template-columns: 1fr; max-width: 640px; }
+  .film-editor .film-viewer { width: min(100%, 390px); justify-self: center; }
+}
+@media (max-width: 500px) {
+  .film-actions .text-link { width: 100%; margin-bottom: 6px; }
+  .film-slots { gap: 1px; }
+  .film-slots span { font-size: 8px; padding: 0 2px; }
+  .film-crop { gap: 10px; }
+}

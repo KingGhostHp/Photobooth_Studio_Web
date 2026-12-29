@@ -5,6 +5,9 @@ const { spawnSync } = require("node:child_process");
   if (!process.env.DATABASE_URL)
     throw Error("Load your local backend environment first.");
   const url = new URL(process.env.DATABASE_URL);
+  if (!["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) ||
+      url.searchParams.has("host") || url.searchParams.has("database"))
+    throw Error("test:local requires a local PostgreSQL server. Never run it on a hosted database.");
   url.pathname = "/aura_studio_rework_test";
   const admin = new Pool({ connectionString: process.env.DATABASE_URL });
   try {
@@ -19,7 +22,7 @@ const { spawnSync } = require("node:child_process");
   }
   const result = spawnSync(
     process.execPath,
-    ["--test", "test/domain.test.cjs", "test/integration.test.cjs", "test/webhook-gateway.test.cjs"],
+    ["--test", "test/*.test.cjs"],
     {
       stdio: "inherit",
       env: {

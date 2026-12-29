@@ -26,9 +26,11 @@ Server khởi tạo schema và catalog mẫu nếu bảng rỗng; không tạo �
 
 Sao chép `.env.example` ở gốc thành `.env`, thay các giá trị mẫu rồi chạy `docker compose up --build -d`. Website ở http://localhost. Các cổng được giới hạn trên máy local. Đã cập nhật cấu hình, chưa chạy xác minh Docker trong lượt rework này.
 
-## Triển khai trên Vercel và Render
+## Triển khai trên Vercel, Render và Prisma Postgres
 
-1. Trên Render, tạo PostgreSQL và một **Web Service** từ nhánh `main`. Chọn Root Directory `backend`, Build Command `npm ci`, Start Command `npm start` và Health Check Path `/api/health`.
+Xem [hướng dẫn Prisma Postgres từng bước](docs/rework/prisma-postgres.md), đặc biệt phần khôi phục dữ liệu trước khi khởi động backend lần đầu.
+
+1. Tạo database trong Prisma Console. Trên Render dùng **Web Service** từ nhánh `main`. Chọn Root Directory `backend`, Build Command `npm ci`, Start Command `npm start` và Health Check Path `/api/health`. Dùng `/api/health/db` để kiểm tra riêng PostgreSQL.
 2. Trên Render, đặt `NODE_ENV=production`, `DATABASE_URL` bằng URL kết nối PostgreSQL và thiết lập `ADMIN_PASSWORD`, `CHECKOUT_SECRET`, `PAYMENT_WEBHOOK_SECRET` với các giá trị riêng. Thêm `ADMIN_USERNAME` nếu muốn đổi tên đăng nhập mặc định `admin`. Cổng `PORT` do Render cấp.
 3. Trên Vercel, import cùng repo và chọn nhánh production `main`, Root Directory `frontend`, Framework Preset **Vite**. Thêm `RENDER_BACKEND_URL` cho môi trường Production, ví dụ `https://aura-api.onrender.com`, rồi deploy. `vercel.mjs` chuyển tiếp `/api/*` sang Render. Nếu chưa đặt biến này, Vercel chỉ phục vụ các tệp frontend.
 4. Trên Render, đặt `APP_ORIGIN` bằng domain production trên Vercel (hoặc domain riêng), ví dụ `https://aura-studio.vercel.app`. Mở `/api/health` trên domain Vercel để kiểm tra kết nối, sau đó thử đăng nhập tại `/#/admin`.
@@ -46,7 +48,7 @@ npm run lint
 # backend/: nghiệp vụ không cần DB
 npm test
 
-# backend/: 13 kiểm tra đầy đủ với PostgreSQL local của máy này
+# backend/: kiểm tra đầy đủ với PostgreSQL local của máy này
 npm run test:local
 ```
 

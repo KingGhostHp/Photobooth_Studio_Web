@@ -11,6 +11,7 @@ import {
   ShoppingBag,
   Shirt,
   Camera,
+  Film,
   CalendarDays,
   Image,
   SlidersHorizontal,
@@ -32,12 +33,14 @@ import {
 import { api, money, today, dateLabel, statusNames, stored, save } from "./api";
 import { Button, Empty, ErrorState, Eyebrow, Modal } from "./UI";
 import { OrderSummary } from "./Checkout";
+import { BrandIcon, Wordmark } from "./Brand";
 import "./admin.css";
 const Inventory = lazy(() => import("../components/admin/AdminInventory"));
 const Pricing = lazy(() => import("../components/admin/AdminPricing"));
 const Concepts = lazy(() => import("../components/admin/AdminPhotobooth"));
 const Banners = lazy(() => import("../components/admin/AdminBanners"));
 const Calendar = lazy(() => import("./Calendar"));
+const FilmEditor = lazy(() => import("./film/FilmEditor"));
 const menu = [
   ["dashboard", "Tổng quan", LayoutDashboard],
   ["orders", "Lịch hẹn & đơn hàng", ShoppingBag],
@@ -46,6 +49,7 @@ const menu = [
   ["photobooth", "Concept Photobooth", Camera],
   ["pricing", "Gói chụp & giá", SlidersHorizontal],
   ["cms", "Nội dung banner", Image],
+  ["film", "Cuộn phim trang chủ", Film],
   ["payment", "Tài khoản nhận tiền", CreditCard],
 ];
 export default function Admin() {
@@ -149,12 +153,10 @@ export default function Admin() {
             aria-label="Aura Studio, mở website"
           >
             <span className="sidebar-brand-full">
-              aura<span>✳</span>
+              <Wordmark />
               <small>QUẢN TRỊ STUDIO</small>
             </span>
-            <span className="sidebar-brand-mini" aria-hidden="true">
-              a.
-            </span>
+            <BrandIcon className="sidebar-brand-mini" size={30} />
           </a>
           <button
             type="button"
@@ -304,6 +306,8 @@ export default function Admin() {
               <div className="legacy-admin admin-pricing-module">
                 <Pricing refreshKey={refreshKey} />
               </div>
+            ) : tab === "film" ? (
+              <FilmEditor key={refreshKey} />
             ) : tab === "cms" ? (
               <div className="legacy-admin admin-banners-module">
                 <Banners refreshKey={refreshKey} />
@@ -348,7 +352,7 @@ function Login({ configured, onLogin }) {
   return (
     <div className="login-page">
       <a href="#/" className="wordmark">
-        aura<span>✳</span>
+        <Wordmark />
         <small>STUDIO & WARDROBE</small>
       </a>
       <div className="login-card">
@@ -899,13 +903,17 @@ function PaymentSettings() {
   return (
     <section className="admin-panel payment-settings">
       {config ? (
-        <form onSubmit={submit}>
+        <form onSubmit={submit} onChange={() => setSaved(false)}>
           <Eyebrow>PAYMENT DETAILS</Eyebrow>
           <h2>Tài khoản nhận tiền của studio</h2>
           <p className="muted">
-            Thông tin này được dùng để tạo QR cho lịch hẹn. Kiểm tra kỹ trước
-            khi lưu.
+            Đối chiếu mã BIN, số tài khoản và tên chủ tài khoản với ngân hàng đã liên kết trên SePay trước khi lưu.
           </p>
+          {!config.accountNumber && (
+            <p className="inline-error" role="status">
+              Chưa có tài khoản nhận tiền. Khách chỉ có thể giữ chỗ sau khi bạn lưu cấu hình hợp lệ.
+            </p>
+          )}
           <div className="form-grid">
             {[
               ["bankName", "Tên ngân hàng"],

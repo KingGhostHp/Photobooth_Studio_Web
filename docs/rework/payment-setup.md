@@ -1,6 +1,13 @@
 # Kết nối thanh toán thật khi phát triển local
 
-Ngày chuẩn bị: 04/11/2026. Người dùng xác nhận **chưa cấu hình SePay/webhook**.
+## Kiểm tra trước khi nhận tiền
+
+Mỗi cơ sở dữ liệu lưu cấu hình nhận tiền riêng. Vào Admin → Tài khoản nhận tiền, kiểm tra BIN, số tài khoản và chủ tài khoản khớp với ngân hàng liên kết trên SePay. Nếu dùng ảnh QR riêng, đối chiếu cả người nhận trên ứng dụng ngân hàng. Website không tự xác minh quyền sở hữu tài khoản hay nội dung ảnh QR.
+
+Database mới để trống người nhận. Backend cũng từ chối cặp BIN và số tài khoản mẫu của bản cũ. Khi đó khách vẫn xem được báo giá và lịch trống, nhưng không thể tạo đơn giữ chỗ mới. Đơn đang chờ không hiện QR cho đến khi có cấu hình hợp lệ. Không dùng thông tin thật làm dữ liệu mẫu để chạy test.
+
+## Ghi chú thiết lập local ban đầu ngày 04/11/2026
+
 QR chuyển khoản và nút auto-confirm không tự tạo kết nối ngân hàng.
 
 ## Phần đã sẵn sàng ở repo

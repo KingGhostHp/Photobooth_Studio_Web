@@ -6,7 +6,7 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
-    "test": "node --test test/domain.test.cjs test/integration.test.cjs test/webhook-gateway.test.cjs",
+    "test": "node --test test/*.test.cjs",
     "payment:gateway": "node scripts/webhook-gateway.cjs",
     "test:local": "node --env-file=../.local/backend.env scripts/test-local.cjs"
   },

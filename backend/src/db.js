@@ -1,38 +1,53 @@
 const { Pool } = require('pg');
 
-// Create Postgres Connection Pool
+const { postgresUrls } = require('./postgres');
+const { migrateStudio, transaction } = require('./studio');
+const urls = postgresUrls(process.env.DATABASE_URL);
 const pool = new Pool({
-  connectionString: process.env.DATABASE_URL,
+  connectionString: urls.runtime,
+  max: 5,
+  connectionTimeoutMillis: 10000,
+  idleTimeoutMillis: 30000,
 });
 
-// Enforce UTF8 encoding on all PostgreSQL connections
-pool.on('connect', (client) => {
-  // PostgreSQL cluster and client encoding are UTF8; avoid overlapping queries here.
+pool.on('error', (error) => {
+  console.error('Idle PostgreSQL connection closed:', error.code || 'connection error');
 });
 
 // Helper for running queries
 const query = (text, params) => pool.query(text, params);
 
-// Auto-migration & Initial Seeding Routine
+// Run DDL and seeds on one direct connection. Concurrent deploys serialize
+// behind a transaction-scoped lock and failed bootstraps roll back together.
 const initDb = async () => {
-  let retries = 5;
-  while (retries > 0) {
-    try {
-      console.log('🔄 Connecting to PostgreSQL Database...');
-      await pool.query('SELECT NOW()');
-      await pool.query("SET client_encoding TO 'UTF8'");
-      console.log('✅ PostgreSQL Database connection established successfully!');
-      break;
-    } catch (err) {
-      console.log(`⚠️ Database connection failed. Retrying... (${retries} attempts left)`);
-      retries -= 1;
-      await new Promise((res) => setTimeout(res, 3000));
-    }
-  }
-
+  const direct = new Pool({ connectionString: urls.direct, max: 1, connectionTimeoutMillis: 10000 });
   try {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        // Ensure the runtime endpoint also works before accepting traffic.
+        await pool.query('SELECT 1');
+        await transaction(direct, async (client) => {
+          await client.query("SELECT pg_advisory_xact_lock(hashtextextended('aura:schema',0))");
+          await initializeSchema(client);
+          await migrateStudio(client);
+        });
+        console.log('PostgreSQL ready: schema and catalog initialized.');
+        return;
+      } catch (err) {
+        if (attempt >= 5 || !['ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'EAI_AGAIN', '57P03', '53300'].includes(err.code))
+          throw err;
+        console.warn('Retrying PostgreSQL startup:', err.code);
+        await new Promise((resolve) => setTimeout(resolve, 3000));
+      }
+    }
+  } finally {
+    await direct.end();
+  }
+};
+
+async function initializeSchema(client) {
     // 1. Create costume_categories table
-    await pool.query(`
+    await client.query(`
       CREATE TABLE IF NOT EXISTS costume_categories (
         id VARCHAR(100) PRIMARY KEY,
         name VARCHAR(255) NOT NULL,
@@ -45,7 +60,7 @@ const initDb = async () => {
     `);
 
     // 2. Create costumes table
-    await pool.query(`
+    await client.query(`
       CREATE TABLE IF NOT EXISTS costumes (
         id VARCHAR(50) PRIMARY KEY,
         code VARCHAR(50) NOT NULL,
@@ -65,14 +80,14 @@ const initDb = async () => {
       );
     `);
 
-    await pool.query(`
+    await client.query(`
       ALTER TABLE costumes ADD COLUMN IF NOT EXISTS images JSONB NOT NULL DEFAULT '[]';
       UPDATE costumes SET images=jsonb_build_array(image)
       WHERE images='[]'::jsonb AND NULLIF(image,'') IS NOT NULL;
     `);
 
     // 3. Create orders table
-    await pool.query(`
+    await client.query(`
       CREATE TABLE IF NOT EXISTS orders (
         id VARCHAR(100) PRIMARY KEY,
         customer_name VARCHAR(255) NOT NULL,
@@ -97,7 +112,7 @@ const initDb = async () => {
     `);
 
     // Ensure columns exist if table was already created
-    await pool.query(`
+    await client.query(`
       ALTER TABLE orders ADD COLUMN IF NOT EXISTS email VARCHAR(255);
       ALTER TABLE orders ADD COLUMN IF NOT EXISTS return_date VARCHAR(50);
       ALTER TABLE orders ADD COLUMN IF NOT EXISTS rental_days INTEGER DEFAULT 1;
@@ -108,7 +123,7 @@ const initDb = async () => {
     `);
 
     // 4. Create hero_banners table
-    await pool.query(`
+    await client.query(`
       CREATE TABLE IF NOT EXISTS hero_banners (
         id VARCHAR(100) PRIMARY KEY,
         title TEXT NOT NULL,
@@ -126,7 +141,7 @@ const initDb = async () => {
     `);
 
     // 5. Create service_packages table (Gói Chụp Ảnh Concept)
-    await pool.query(`
+    await client.query(`
       CREATE TABLE IF NOT EXISTS service_packages (
         id VARCHAR(100) PRIMARY KEY,
         code VARCHAR(50) NOT NULL,
@@ -145,7 +160,7 @@ const initDb = async () => {
     `);
 
     // 6. Create service_addons table (Dịch Vụ Phụ Phí Đi Kèm)
-    await pool.query(`
+    await client.query(`
       CREATE TABLE IF NOT EXISTS service_addons (
         id VARCHAR(100) PRIMARY KEY,
         name VARCHAR(255) NOT NULL,
@@ -155,7 +170,7 @@ const initDb = async () => {
     `);
 
     // 7. Create photobooth_concepts table (Giá Khung Ảnh Photobooth)
-    await pool.query(`
+    await client.query(`
       CREATE TABLE IF NOT EXISTS photobooth_concepts (
         id VARCHAR(100) PRIMARY KEY,
         code VARCHAR(50) NOT NULL,
@@ -170,7 +185,7 @@ const initDb = async () => {
     `);
 
     // 8. Create visitor_logs table (Tracking người truy cập >= 5s)
-    await pool.query(`
+    await client.query(`
       CREATE TABLE IF NOT EXISTS visitor_logs (
         id SERIAL PRIMARY KEY,
         visitor_id VARCHAR(100),
@@ -187,7 +202,7 @@ const initDb = async () => {
     `);
 
     // 9. Create analytics_monthly_summaries table (Dữ liệu tổng hợp theo tháng cho AI & Excel)
-    await pool.query(`
+    await client.query(`
       CREATE TABLE IF NOT EXISTS analytics_monthly_summaries (
         id SERIAL PRIMARY KEY,
         month VARCHAR(10) UNIQUE NOT NULL,
@@ -204,18 +219,18 @@ const initDb = async () => {
     `);
 
     // 10. Create bank_configs table (Cấu hình STK ngân hàng nhận tiền)
-    await pool.query(`
+    await client.query(`
       CREATE TABLE IF NOT EXISTS bank_configs (
         id VARCHAR(50) PRIMARY KEY DEFAULT 'primary_bank',
         bank_code VARCHAR(50) NOT NULL DEFAULT 'MB',
         bank_bin VARCHAR(20) NOT NULL DEFAULT '970422',
         bank_name VARCHAR(100) NOT NULL DEFAULT 'MB Bank (Quân Đội)',
-        account_number VARCHAR(50) NOT NULL DEFAULT '0975397923',
-        account_holder VARCHAR(255) NOT NULL DEFAULT 'AURA STUDIO',
+        account_number VARCHAR(50) NOT NULL DEFAULT '',
+        account_holder VARCHAR(255) NOT NULL DEFAULT '',
         qr_template VARCHAR(50) DEFAULT 'compact2',
         qr_type VARCHAR(50) DEFAULT 'dynamic',
         custom_qr_image TEXT,
-        webhook_api_key VARCHAR(100) DEFAULT 'AURA_SECURE_WEBHOOK_2026',
+        webhook_api_key VARCHAR(100),
         is_auto_confirm_enabled BOOLEAN DEFAULT true,
         updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
       );
@@ -223,13 +238,17 @@ const initDb = async () => {
       ALTER TABLE bank_configs ADD COLUMN IF NOT EXISTS qr_type VARCHAR(50) DEFAULT 'dynamic';
       ALTER TABLE bank_configs ADD COLUMN IF NOT EXISTS custom_qr_image TEXT;
 
-      INSERT INTO bank_configs (id, bank_code, bank_bin, bank_name, account_number, account_holder, qr_template, qr_type, custom_qr_image, webhook_api_key, is_auto_confirm_enabled)
-      VALUES ('primary_bank', 'MB', '970422', 'MB Bank (Ngân Hàng Quân Đội)', '0975397923', 'AURA STUDIO', 'compact2', 'dynamic', null, 'AURA_SECURE_WEBHOOK_2026', true)
+      ALTER TABLE bank_configs
+        ALTER COLUMN account_number SET DEFAULT '',
+        ALTER COLUMN account_holder SET DEFAULT '',
+        ALTER COLUMN webhook_api_key DROP DEFAULT;
+
+      INSERT INTO bank_configs (id) VALUES ('primary_bank')
       ON CONFLICT (id) DO NOTHING;
     `);
 
     // 11. Create payment_webhooks table (Lịch sử giao dịch Callback & Biến động số dư)
-    await pool.query(`
+    await client.query(`
       CREATE TABLE IF NOT EXISTS payment_webhooks (
         id SERIAL PRIMARY KEY,
         transaction_id VARCHAR(100),
@@ -246,7 +265,7 @@ const initDb = async () => {
     `);
 
     // Seed Categories if Table is Empty
-    const catCountRes = await pool.query('SELECT COUNT(*) FROM costume_categories');
+    const catCountRes = await client.query('SELECT COUNT(*) FROM costume_categories');
     if (parseInt(catCountRes.rows[0].count, 10) === 0) {
       console.log('🌱 Seeding costume categories into PostgreSQL...');
       const initialCategories = [
@@ -262,7 +281,7 @@ const initDb = async () => {
       ];
 
       for (const row of initialCategories) {
-        await pool.query(
+        await client.query(
           `INSERT INTO costume_categories (id, name, title, subtitle, seo_intro, features)
            VALUES ($1, $2, $3, $4, $5, $6)`,
           row
@@ -271,7 +290,7 @@ const initDb = async () => {
     }
 
     // Seed Initial Data if Costumes Table is Empty
-    const costumeCountRes = await pool.query('SELECT COUNT(*) FROM costumes');
+    const costumeCountRes = await client.query('SELECT COUNT(*) FROM costumes');
     if (parseInt(costumeCountRes.rows[0].count, 10) === 0) {
       console.log('🌱 Seeding initial costumes data into PostgreSQL...');
       const initialCostumes = [
@@ -290,7 +309,7 @@ const initDb = async () => {
       ];
 
       for (const row of initialCostumes) {
-        await pool.query(
+        await client.query(
           `INSERT INTO costumes (id, code, name, category, category_name, gender, sizes, rental_price, deposit_amount, image, description, available_status, available_count, tags)
            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
           row
@@ -302,7 +321,7 @@ const initDb = async () => {
     // Existing orders are preserved during initialization.
 
     // Seed Initial Hero Banners if Empty
-    const bannerCountRes = await pool.query('SELECT COUNT(*) FROM hero_banners');
+    const bannerCountRes = await client.query('SELECT COUNT(*) FROM hero_banners');
     if (parseInt(bannerCountRes.rows[0].count, 10) === 0) {
       console.log('🌱 Seeding initial hero banners into PostgreSQL...');
       const initialBanners = [
@@ -348,7 +367,7 @@ const initDb = async () => {
       ];
 
       for (const row of initialBanners) {
-        await pool.query(
+        await client.query(
           `INSERT INTO hero_banners (id, title, subtitle, tag, badge, image, button_text, button_link, hotline, is_active, sort_order)
            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
           row
@@ -357,7 +376,7 @@ const initDb = async () => {
     }
 
     // Seed Service Packages if Empty
-    const pkgCountRes = await pool.query('SELECT COUNT(*) FROM service_packages');
+    const pkgCountRes = await client.query('SELECT COUNT(*) FROM service_packages');
     if (parseInt(pkgCountRes.rows[0].count, 10) === 0) {
       console.log('🌱 Seeding initial service packages into PostgreSQL...');
       const initialPkgs = [
@@ -403,7 +422,7 @@ const initDb = async () => {
       ];
 
       for (const row of initialPkgs) {
-        await pool.query(
+        await client.query(
           `INSERT INTO service_packages (id, code, name, subtitle, base_price_per_person, deposit, included_people, outfits_count, retouched_count, image, features, is_popular)
            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
           row
@@ -412,7 +431,7 @@ const initDb = async () => {
     }
 
     // Seed Service Addons if Empty
-    const addonCountRes = await pool.query('SELECT COUNT(*) FROM service_addons');
+    const addonCountRes = await client.query('SELECT COUNT(*) FROM service_addons');
     if (parseInt(addonCountRes.rows[0].count, 10) === 0) {
       console.log('🌱 Seeding initial service addons into PostgreSQL...');
       const initialAddons = [
@@ -423,7 +442,7 @@ const initDb = async () => {
       ];
 
       for (const row of initialAddons) {
-        await pool.query(
+        await client.query(
           `INSERT INTO service_addons (id, name, price) VALUES ($1, $2, $3)`,
           row
         );
@@ -431,7 +450,7 @@ const initDb = async () => {
     }
 
     // Seed Photobooth Concepts if Empty
-    const pbCountRes = await pool.query('SELECT COUNT(*) FROM photobooth_concepts');
+    const pbCountRes = await client.query('SELECT COUNT(*) FROM photobooth_concepts');
     if (parseInt(pbCountRes.rows[0].count, 10) === 0) {
       console.log('🌱 Seeding initial photobooth concepts into PostgreSQL...');
       const initialPb = [
@@ -453,7 +472,7 @@ const initDb = async () => {
       ];
 
       for (const row of initialPb) {
-        await pool.query(
+        await client.query(
           `INSERT INTO photobooth_concepts (id, code, name, description, price, image)
            VALUES ($1, $2, $3, $4, $5, $6)`,
           row
@@ -461,14 +480,7 @@ const initDb = async () => {
       }
     }
 
-    // Analytics comes from real visitor events and verified transactions.
-
-    console.log('✅ PostgreSQL Schema & Seed initialized successfully!');
-  } catch (err) {
-    console.error('Database initialization failed:', err.message);
-    throw err;
-  }
-};
+}
 
 module.exports = {
   pool,

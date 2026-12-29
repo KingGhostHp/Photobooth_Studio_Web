@@ -2,7 +2,7 @@ const express = require('express');
 const cors = require('cors');
 require('dotenv').config();
 const { query, initDb, pool } = require('./db');
-const { registerStudio, migrateStudio } = require('./studio');
+const { registerStudio } = require('./studio');
 const { registerAnalytics } = require('./studio/analytics');
 
 const app = express();
@@ -16,20 +16,6 @@ app.use(express.urlencoded({ limit: '25mb', extended: true }));
 
 registerStudio(app, pool);
 registerAnalytics(app, pool);
-
-// Health Check
-app.get('/api/health', async (req, res) => {
-  try {
-    const dbRes = await query('SELECT NOW()');
-    res.json({
-      status: 'OK',
-      message: 'Aura Studio Backend REST API with PostgreSQL is running smoothly',
-      dbTime: dbRes.rows[0].now
-    });
-  } catch (err) {
-    res.status(500).json({ status: 'ERROR', message: err.message });
-  }
-});
 
 /* ==========================================================================
    1. COSTUME CATEGORIES ENDPOINTS (PostgreSQL CRUD)
@@ -569,81 +555,6 @@ app.delete('/api/photobooth/:id', async (req, res) => {
   }
 });
 
-/* ==========================================================================
-   8. WEB VISITOR TRACKING & MONTHLY ANALYTICS (AI & EXCEL EXPORT)
-   ========================================================================== */
-
-const XLSX = require('xlsx');
-
-// 1. POST Track Web Visitor (Condition: Stay >= 5 seconds)
-// 1. GET Current Bank Configuration (MB Bank, Vietcombank, ACB, etc.)
-app.get('/api/payment/bank-config', async (req, res) => {
-  try {
-    const result = await query('SELECT * FROM bank_configs WHERE id = $1', ['primary_bank']);
-    if (result.rows.length === 0) {
-      return res.json({
-        success: true,
-        data: {
-          id: 'primary_bank',
-          bankCode: 'MB',
-          bankBin: '970422',
-          bankName: 'MB Bank (Quân Đội)',
-          accountNumber: '0975397923',
-          accountHolder: 'AURA STUDIO',
-          qrTemplate: 'compact2',
-          qrType: 'dynamic',
-          customQrImage: null,
-          isAutoConfirmEnabled: true
-        }
-      });
-    }
-    const row = result.rows[0];
-    res.json({
-      success: true,
-      data: {
-        id: row.id,
-        bankCode: row.bank_code,
-        bankBin: row.bank_bin,
-        bankName: row.bank_name,
-        accountNumber: row.account_number,
-        accountHolder: row.account_holder,
-        qrTemplate: row.qr_template,
-        qrType: row.qr_type || 'dynamic',
-        customQrImage: row.custom_qr_image || null,
-        isAutoConfirmEnabled: row.is_auto_confirm_enabled
-      }
-    });
-  } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
-  }
-});
-
-// 2. PUT Update Bank Configuration (Cho phép đổi STK, Ngân hàng, Upload QR ảnh riêng trong Admin)
-app.put('/api/payment/bank-config', async (req, res) => {
-  try {
-    const { bankCode, bankBin, bankName, accountNumber, accountHolder, qrTemplate, qrType, customQrImage, isAutoConfirmEnabled } = req.body;
-    const result = await query(`
-      UPDATE bank_configs SET
-        bank_code = COALESCE($1, bank_code),
-        bank_bin = COALESCE($2, bank_bin),
-        bank_name = COALESCE($3, bank_name),
-        account_number = COALESCE($4, account_number),
-        account_holder = COALESCE($5, account_holder),
-        qr_template = COALESCE($6, qr_template),
-        qr_type = COALESCE($7, qr_type),
-        custom_qr_image = $8,
-        is_auto_confirm_enabled = COALESCE($9, is_auto_confirm_enabled),
-        updated_at = CURRENT_TIMESTAMP
-      WHERE id = 'primary_bank'
-      RETURNING *;
-    `, [bankCode, bankBin, bankName, accountNumber, accountHolder, qrTemplate, qrType, customQrImage, isAutoConfirmEnabled]);
-
-    res.json({ success: true, message: 'Cập nhật tài khoản ngân hàng & mã QR nhận tiền thành công!', data: result.rows[0] });
-  } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
-  }
-});
-
 app.use((error, req, res, next) => {
   if (res.headersSent) return next(error);
   const status = error.status || 500;
@@ -653,7 +564,10 @@ app.use((error, req, res, next) => {
 
 async function start() {
   await initDb();
-  await migrateStudio(pool);
   app.listen(PORT, () => console.log(`Aura Studio API: http://localhost:${PORT}`));
 }
-start().catch(error => { console.error('Startup failed:', error.message); process.exitCode = 1; pool.end(); });
+start().catch(error => {
+  console.error('PostgreSQL startup failed:', error.code || 'connection error');
+  process.exitCode = 1;
+  pool.end();
+});

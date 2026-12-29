@@ -1,4 +1,5 @@
 const crypto = require("node:crypto");
+const { probeDatabase } = require("../postgres");
 const { registerAuth, requireAdmin } = require("./auth");
 const {
   SLOTS,
@@ -38,6 +39,10 @@ function rateLimit(req, res, next) {
 }
 async function migrateStudio(pool) {
   await pool.query(`
+    CREATE TABLE IF NOT EXISTS studio_film (
+      id BOOLEAN PRIMARY KEY DEFAULT TRUE CHECK(id),
+      frames JSONB NOT NULL
+    );
     ALTER TABLE orders ADD COLUMN IF NOT EXISTS line_items JSONB NOT NULL DEFAULT '[]';
     ALTER TABLE orders ADD COLUMN IF NOT EXISTS security_deposit INTEGER NOT NULL DEFAULT 0;
     ALTER TABLE orders ADD COLUMN IF NOT EXISTS amount_paid BIGINT NOT NULL DEFAULT 0;
@@ -228,12 +233,45 @@ async function recordPayment(
   };
 }
 
+function validRecipient(bin, number, holder) {
+  // Never route transfers to the sample account seeded by earlier versions.
+  return typeof bin === "string" && /^\d{6}$/.test(bin) &&
+    typeof number === "string" && /^\d{5,30}$/.test(number) &&
+    typeof holder === "string" && holder.trim().length > 1 &&
+    !(bin === "970422" && number === "0975397923");
+}
+
+async function receivingAccount(client) {
+  const { rows: [bank] } = await client.query(
+    "SELECT bank_bin, account_number, account_holder, is_auto_confirm_enabled FROM bank_configs WHERE id='primary_bank'",
+  );
+  assert(
+    validRecipient(bank?.bank_bin, bank?.account_number, bank?.account_holder),
+    "Studio chưa cấu hình tài khoản nhận tiền. Vui lòng liên hệ studio.",
+    409,
+  );
+  return bank;
+}
+
 function registerStudio(app, pool) {
   app.use("/api", (req, res, next) => {
     res.set("Cache-Control", "no-store");
     next();
   });
   registerAuth(app);
+  // Render and uptime monitors probe this path frequently. Keep it SQL-free.
+  app.get("/api/health", (_req, res) => res.json({ status: "OK" }));
+  // Coalesce concurrent probes and bound SQL usage for the public DB check.
+  let probe, nextProbe = 0;
+  app.get("/api/health/db", asyncRoute(async (_req, res) => {
+    if (Date.now() >= nextProbe) {
+      nextProbe = Date.now() + 60_000;
+      probe = probeDatabase(pool).catch(() => null);
+    }
+    const provider = await probe;
+    if (!provider) return res.status(503).json({ status: "ERROR" });
+    res.json({ status: "OK", provider });
+  }));
   app.get(
     "/api/availability",
     asyncRoute(async (req, res) => {
@@ -310,6 +348,7 @@ function registerStudio(app, pool) {
           );
           return effectiveOrder(old.rows[0]);
         }
+        await receivingAccount(client);
         const quote = await quoteCheckout(client, req.body);
         await locks(client, lockKeys(quote));
         const costumeIds = [
@@ -481,13 +520,9 @@ function registerStudio(app, pool) {
         "Nội dung cần có đúng một mã đơn đầy đủ.",
       );
       const reference = references[0];
-      const {
-        rows: [bank],
-      } = await pool.query(
-        "SELECT * FROM bank_configs WHERE id='primary_bank'",
-      );
+      const bank = await receivingAccount(pool);
       assert(
-        bank && String(data.accountNumber) === bank.account_number,
+        String(data.accountNumber) === bank.account_number,
         "Tài khoản nhận tiền không khớp.",
       );
       const result = await transaction(pool, (client) =>
@@ -625,19 +660,17 @@ function registerStudio(app, pool) {
   // Existing catalog/CMS endpoints remain compatible, but all administration is private.
   app.use("/api", (req, res, next) => {
     const publicGet = [
-      "/health",
       "/categories",
       "/costumes",
       "/packages",
       "/addons",
       "/photobooth",
       "/banners",
+      "/film",
       "/payment/bank-config",
     ];
-    const isPublicRead =
-      req.method === "GET" || (req.method === "HEAD" && req.path === "/health");
     if (
-      isPublicRead &&
+      req.method === "GET" &&
       (publicGet.includes(req.path) || /^\/costumes\/[^/]+$/.test(req.path)) &&
       req.query.all !== "true"
     )
@@ -668,9 +701,63 @@ function registerStudio(app, pool) {
         });
     return requireAdmin(req, res, next);
   });
+  app.get(
+    "/api/film",
+    asyncRoute(async (req, res) => {
+      const { rows } = await pool.query("SELECT frames FROM studio_film WHERE id=TRUE");
+      res.json({ success: true, data: rows[0]?.frames ?? null });
+    }),
+  );
+  app.put(
+    "/api/film",
+    asyncRoute(async (req, res) => {
+      const frames = req.body?.frames;
+      assert(Array.isArray(frames) && frames.length === 6, "Cuộn phim cần đủ 6 ảnh.");
+      const presets = ["heritage", "couple", "aodai", "suit", "wedding", "yearbook"];
+      const clean = frames.map((frame) => {
+        const { image, zoom, x, y } = frame ?? {};
+        assert(typeof image === "string" && image.length <= 400000 &&
+          (presets.includes(image) || /^data:image\/jpeg;base64,\/9j\/[a-zA-Z0-9+/]+=*$/.test(image)),
+          "Ảnh cuộn phim không hợp lệ.");
+        assert([zoom, x, y].every(Number.isFinite) && zoom >= 1 && zoom <= 3 &&
+          x >= 0 && x <= 100 && y >= 0 && y <= 100, "Vùng cắt ảnh không hợp lệ.");
+        return { image, zoom, x, y };
+      });
+      await pool.query(
+        `INSERT INTO studio_film (frames) VALUES ($1::jsonb)
+         ON CONFLICT (id) DO UPDATE SET frames=EXCLUDED.frames`,
+        [JSON.stringify(clean)],
+      );
+      res.json({ success: true });
+    }),
+  );
+  app.get(
+    "/api/payment/bank-config",
+    asyncRoute(async (req, res) => {
+      const { rows: [row = {}] } = await pool.query(
+        "SELECT * FROM bank_configs WHERE id='primary_bank'",
+      );
+      const ready = validRecipient(row.bank_bin, row.account_number, row.account_holder);
+      res.json({
+        success: true,
+        data: {
+          id: "primary_bank",
+          bankCode: row.bank_code ?? "MB",
+          bankBin: row.bank_bin ?? "970422",
+          bankName: row.bank_name ?? "MB Bank (Quân Đội)",
+          accountNumber: ready ? row.account_number : "",
+          accountHolder: ready ? row.account_holder : "",
+          qrTemplate: row.qr_template || "compact2",
+          qrType: ready ? row.qr_type || "dynamic" : "dynamic",
+          customQrImage: ready ? row.custom_qr_image || null : null,
+          isAutoConfirmEnabled: row.is_auto_confirm_enabled ?? true,
+        },
+      });
+    }),
+  );
   app.put(
     "/api/payment/bank-config",
-    asyncRoute(async (req, res, next) => {
+    asyncRoute(async (req, res) => {
       const b = req.body;
       assert(
         typeof b.bankName === "string" &&
@@ -686,6 +773,12 @@ function registerStudio(app, pool) {
           b.accountHolder.length <= 100,
         "Tên chủ tài khoản chưa hợp lệ.",
       );
+      assert(
+        validRecipient(b.bankBin, b.accountNumber, b.accountHolder),
+        "Vui lòng thay tài khoản mẫu bằng tài khoản nhận tiền của studio.",
+      );
+      assert(typeof b.bankCode === "string" && b.bankCode.trim().length > 0 &&
+        b.bankCode.length <= 50, "Mã ngân hàng chưa hợp lệ.");
       assert(
         ["dynamic", "custom_image"].includes(b.qrType),
         "Loại QR chưa hợp lệ.",
@@ -708,7 +801,21 @@ function registerStudio(app, pool) {
         typeof b.isAutoConfirmEnabled === "boolean",
         "Cấu hình xác nhận chưa hợp lệ.",
       );
-      next();
+      await pool.query(
+        `INSERT INTO bank_configs
+           (id, bank_code, bank_bin, bank_name, account_number, account_holder,
+            qr_template, qr_type, custom_qr_image, is_auto_confirm_enabled)
+         VALUES ('primary_bank', $1,$2,$3,$4,$5,$6,$7,$8,$9)
+         ON CONFLICT (id) DO UPDATE SET
+           bank_code=EXCLUDED.bank_code, bank_bin=EXCLUDED.bank_bin,
+           bank_name=EXCLUDED.bank_name, account_number=EXCLUDED.account_number,
+           account_holder=EXCLUDED.account_holder, qr_template=EXCLUDED.qr_template,
+           qr_type=EXCLUDED.qr_type, custom_qr_image=EXCLUDED.custom_qr_image,
+           is_auto_confirm_enabled=EXCLUDED.is_auto_confirm_enabled, updated_at=NOW()`,
+        [b.bankCode.trim(), b.bankBin, b.bankName.trim(), b.accountNumber, b.accountHolder.trim(),
+          b.qrTemplate || "compact2", b.qrType, b.customQrImage || null, b.isAutoConfirmEnabled],
+      );
+      res.json({ success: true });
     }),
   );
 }

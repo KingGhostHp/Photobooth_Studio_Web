@@ -20,19 +20,10 @@
   padding: 0 8px;
 }
 .admin-shell .admin-sidebar .wordmark {
-  margin: 0;
-  font-size: 30px;
+  width: 90px;
 }
 .admin-shell .wordmark > .sidebar-brand-full {
-  margin: 0;
-  color: var(--ink);
-  font-size: inherit;
-  vertical-align: baseline;
-}
-.sidebar-brand-full > span {
-  color: var(--accent);
-  font-size: 18px;
-  vertical-align: top;
+  display: block;
 }
 .admin-shell .admin-sidebar .wordmark small {
   font-size: 7px;
@@ -584,9 +575,9 @@
   }
   .admin-shell.sidebar-collapsed .sidebar-brand-mini {
     display: block;
-    margin: 0;
-    color: var(--ink);
-    font-size: 28px;
+  }
+  .admin-shell.sidebar-collapsed .admin-sidebar .wordmark {
+    width: 30px;
   }
   .admin-shell.sidebar-collapsed .admin-sidebar nav button,
   .admin-shell.sidebar-collapsed .admin-sidebar-bottom :is(a, button) {

@@ -108,4 +108,27 @@ Output / screenshot / log:
 Kết quả, giới hạn và quyết định tiếp theo:
 ```
 
-Tới thời điểm tạo tài liệu, chưa có bản ghi thực nghiệm toolkit. Dùng mẫu trên để lần sau phân biệt kiến thức từ tài liệu với bằng chứng trên dự án.
+## 7. Thử nghiệm trên Aura ngày 29/12/2026
+
+Đã dùng Motion 14.9.0 có sẵn trong React tại `frontend/src/studio/Storefront.jsx`.
+
+- Trong tủ đồ, `layout="position"` giúp các thẻ còn lại chuyển vị trí khi lọc. Dùng ID sản phẩm làm key để ảnh giữ nguyên tỉ lệ. Danh sách yêu thích dùng chung khóa `aura-favorites` trên cùng trình duyệt.
+- Trong Photobooth, lấy ảnh, tên, giá và quyền lợi từ cùng concept. Chỉ thay `key` của khung xem trước khi đổi ID. Hiệu ứng 220 ms dịch 8 px và tăng độ rõ. Ảnh chính dùng `object-fit: contain`, ảnh nhỏ dùng `cover`. Nếu ảnh lỗi, hiện biểu tượng máy ảnh và vẫn cho chọn concept khác.
+- Khi người dùng bật giảm chuyển động, bỏ hiệu ứng đổi vị trí và hiện ngay khung mới. Đây là phần xem ảnh có sẵn trong catalog. Chưa triển khai camera, ghép dải ảnh hay xuất video.
+
+Đã kiểm tra trên Windows bằng Chromium headless 156 và Playwright với catalog local. Thử các chiều rộng từ 320 đến 1320 px, kiểm tra tràn ngang, đổi concept A → B → A, ảnh bị lỗi rồi chọn lại, chế độ giảm chuyển động, lưu từ trang chủ rồi mở tủ đồ, tải lại trang và chọn cỡ bằng bàn phím. Các luồng trên đạt. Chưa kiểm tra trên Safari hoặc điện thoại thật.
+
+<a id="cuon-phim"></a>
+
+## 8. Máy ảnh 3D và cuộn phim trang chủ
+
+**Quản trị → Cuộn phim trang chủ.** Chọn ô đầu để thay cả sáu ảnh, hoặc chọn một ô rồi nhấn **Thay ảnh** để thay từ vị trí đó. Dùng mũi tên đổi thứ tự. Thu phóng và dịch ảnh theo chiều ngang hoặc dọc để chọn vùng in 4:5. Chọn ô sẽ dừng phim và đưa ảnh đó lên mặt trước. Có thể xem phim chạy trước khi nhấn **Lưu cuộn phim**. Ảnh đã lưu là nội dung công khai. Tải lại trang chủ để xem thay đổi.
+
+**Triển khai ngày 29/12/2026.** Three.js 0.188.0 nằm trong gói tải riêng, chỉ khởi tạo khi vùng xem đến gần màn hình. Mã nguồn nằm trong `frontend/src/studio/film/`.
+
+- `camera.js` dựng thân, ống kính, vòng khía, kính ngắm, mặt sau và ánh sáng bằng hình học và vật liệu. Dùng lại logo SVG hiện có. Không truy cập camera của người dùng.
+- `strip.js` dựng dải phim khép kín. Hai mặt dùng chung hình học với hai bản ảnh khác hướng để giữ chân dung thẳng đứng. Một vòng có hai lượt sáu ảnh, lặp lại sau 28 giây. Dịch tọa độ texture theo thời gian. Kéo ngang xoay thân máy, kéo dọc nghiêng máy trên desktop. Trên màn hình cảm ứng, vuốt dọc dành cho cuộn trang.
+- `scene.js` ngừng vẽ khi ra ngoài màn hình, giải phóng tài nguyên khi rời trang. Phím mũi tên đổi góc, Home trả góc ban đầu. Chế độ giảm chuyển động tắt tự chạy và quán tính. Khi thiếu WebGL 2, dùng ảnh dựng sẵn `/images/aura-camera.webp` cùng hàng ảnh thực tế bên dưới. Ảnh dựng sẵn luôn dùng bộ ảnh mặc định.
+- `FilmEditor.jsx` nhận JPG, PNG hoặc WebP tối đa 12 MB mỗi tệp. Trình duyệt mã hóa lại dưới dạng JPEG có cạnh dài tối đa 960 px. `PUT /api/film` nhận `{ frames: [{ image, zoom, x, y }, ...] }`. Mỗi ảnh là tên mẫu có sẵn hoặc JPEG data URL tối đa 400.000 ký tự. Zoom từ 1 đến 3, x và y từ 0 đến 100 theo phần trăm phần ảnh thừa. Lưu thứ tự và vùng cắt trong một dòng JSONB của bảng `studio_film`. Không đưa vào bộ API bắt buộc để tải catalog.
+
+**Kiểm thử.** Chạy `npm run test:local` trong backend với PostgreSQL riêng đuôi `_test` và `node --test frontend/test/*.test.js` từ gốc repo. Đã thử bằng Chromium trên Windows với chuột, bàn phím, cảm ứng mô phỏng, giảm chuyển động, mất hỗ trợ WebGL, đổi trang và tải lại. Đã gửi hai ảnh qua editor, ghi và đọc lại bằng API trên DB kiểm thử. Chưa thử phần cứng di động thực tế.

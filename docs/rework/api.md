@@ -4,18 +4,22 @@ Prefix `/api`; JSON mặc định. Lỗi mới `{success:false,message}`. Tiền
 
 | Method/path | Quyền | Ghi chú |
 | --- | --- | --- |
+| GET, HEAD `/health` | Public | Tiến trình API hoạt động. Không truy vấn database |
+| GET, HEAD `/health/db` | Public | Kiểm tra SQL, trả 200 và `provider` (`prisma-postgres` hoặc `postgresql`) nếu thành công, 503 nếu lỗi. Dùng lại kết quả trong 60 giây trên mỗi tiến trình |
 | GET `/auth/session` | Public | authenticated/configured, không credential |
 | POST `/auth/login` | Public | username/password, cookie 12h |
 | POST `/auth/logout` | Public | Vô hiệu hóa phiên |
 | GET `/costumes`, `/categories`, `/packages`, `/addons`, `/photobooth`, `/banners` | Public | Catalog; banners?all=true chỉ admin |
+| GET `/film` | Public | Sáu khung ảnh theo thứ tự. `data: null` khi chưa lưu, giao diện dùng ảnh mặc định |
+| PUT `/film` | Admin | Ghi một lần cả sáu khung, bao gồm vùng cắt. Xem [bộ chỉnh sửa cuộn phim](../creative-toolkit/photobooth-plan.md#cuon-phim) |
 | GET `/availability?date=YYYY-MM-DD&resource=studio` | Public | studio/photobooth, ca đã qua bị khóa |
 | POST `/checkout/quote` | Public | Báo giá + tồn kho/lịch |
-| POST `/checkout` | Public | Quote + customer + requestId; trả data/checkoutToken |
+| POST `/checkout` | Public | Quote + customer + requestId. Trả data/checkoutToken. Đơn mới trả 409 nếu chưa có tài khoản nhận tiền hợp lệ |
 | GET `/checkout/:id` | Token | Header X-Checkout-Token |
 | POST `/checkout/:id/cancel` | Token | Chưa nhận tiền; giữ lịch sử |
 | POST `/lookup` | Public | id + phone khớp cả hai |
-| GET `/payment/bank-config` | Public | Không có secret |
-| PUT `/payment/bank-config` | Admin | Validate ngân hàng/tài khoản/template/ảnh QR/auto-confirm |
+| GET `/payment/bank-config` | Public | Không trả secret. Khi chưa cấu hình hoặc dùng tài khoản mẫu cũ, accountNumber và accountHolder rỗng, customQrImage là null |
+| PUT `/payment/bank-config` | Admin | Lưu cấu hình, từ chối tài khoản mẫu. Trả `{success:true}` khi thành công |
 | POST `/payment/webhook` | Secret | Authorization Apikey hoặc Bearer |
 | GET `/admin/orders` | Admin | 500 đơn mới nhất, không trả token hash |
 | PATCH `/admin/orders/:id` | Admin | bookingStatus, penaltyFee, notes, assignedPhotographer, assignedMakeup |

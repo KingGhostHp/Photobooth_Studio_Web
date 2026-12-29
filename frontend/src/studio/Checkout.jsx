@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowRight,
   CheckCircle2,
@@ -25,7 +25,7 @@ import { Modal, Button, Empty, Eyebrow } from "./UI";
 import { Dropdown } from "./Dropdown";
 import { DatePicker } from "./DatePicker";
 import { addDays } from "./date-utils";
-import { paymentQrUrl } from "./payment-qr";
+import { hasPaymentRecipient, paymentQrUrl } from "./payment-qr";
 
 export function OrderSummary({ order }) {
   const total = order.totalAmount + order.securityDeposit + order.penaltyFee;
@@ -103,10 +103,11 @@ export default function Checkout({ items, onChange, onClose, onDone }) {
   );
   const [order, setOrder] = useState(null);
   const [bank, setBank] = useState(null);
+  const [bankAttempt, setBankAttempt] = useState(0);
+  const canPay = hasPaymentRecipient(bank);
   const [now, setNow] = useState(Date.now());
   const [statusError, setStatusError] = useState("");
-  const [copied, setCopied] = useState(false);
-  const [failedQr, setFailedQr] = useState(null);
+  const [refreshKey, setRefreshKey] = useState(0);
   const request = useRef({ id: crypto.randomUUID(), payload: "" });
   const scheduled = items.find((i) => i.type !== "costume");
   const resource = scheduled?.type === "photobooth" ? "photobooth" : "studio";
@@ -132,10 +133,10 @@ export default function Checkout({ items, onChange, onClose, onDone }) {
     api("/payment/bank-config", { signal: ctrl.signal })
       .then((r) => setBank(r.data))
       .catch((e) => {
-        if (e.name !== "AbortError") setStatusError(e.message);
+        if (e.name !== "AbortError") setBank(false);
       });
     return () => ctrl.abort();
-  }, []);
+  }, [bankAttempt, ticket]);
   useEffect(() => {
     if (!hasScheduled || ticket) return;
     const ctrl = new AbortController();
@@ -179,31 +180,46 @@ export default function Checkout({ items, onChange, onClose, onDone }) {
       ctrl.abort();
     };
   }, [payloadKey, ticket, hasScheduled, itemCount, slot]);
-  const refresh = useCallback(async () => {
-    if (!ticket) return;
-    try {
-      const r = await api(`/checkout/${ticket.id}`, {
-        headers: { "X-Checkout-Token": ticket.token },
-      });
-      setOrder(r.data);
-      setStatusError("");
-    } catch (e) {
-      setStatusError(e.message);
-    }
-  }, [ticket]);
+  // Trust the server's final status even if the device clock is ahead.
+  const pending = !order || ["AWAITING_PAYMENT", "HOLD_15MIN"].includes(order.bookingStatus);
   useEffect(() => {
-    if (!ticket) return;
-    refresh();
-    const interval = setInterval(refresh, 4000);
+    if (!ticket || !pending || busy) return;
+    let timer, current;
+    const refresh = async () => {
+      clearTimeout(timer);
+      current?.abort();
+      if (document.hidden) return;
+      const ctrl = new AbortController();
+      current = ctrl;
+      setNow(Date.now());
+      try {
+        const r = await api(`/checkout/${ticket.id}`, {
+          headers: { "X-Checkout-Token": ticket.token },
+          signal: ctrl.signal,
+        });
+        if (ctrl.signal.aborted) return;
+        setOrder(r.data);
+        setStatusError("");
+        timer = setTimeout(refresh, 4000);
+      } catch (e) {
+        if (ctrl.signal.aborted) return;
+        setStatusError(e.message);
+        if (!e.status || e.status >= 500) timer = setTimeout(refresh, 15000);
+      }
+    };
+    timer = setTimeout(refresh, 0);
+    document.addEventListener("visibilitychange", refresh);
     const clock = setInterval(() => setNow(Date.now()), 1000);
     return () => {
-      clearInterval(interval);
+      document.removeEventListener("visibilitychange", refresh);
+      current?.abort();
+      clearTimeout(timer);
       clearInterval(clock);
     };
-  }, [ticket, refresh]);
+  }, [ticket, pending, busy, refreshKey]);
   const submit = async (event) => {
     event.preventDefault();
-    if (!quote?.bookingAcknowledgement || busy || !consent) return;
+    if (!canPay || !quote?.bookingAcknowledgement || quoteBusy || busy || !consent) return;
     setBusy(true);
     setError("");
     try {
@@ -219,6 +235,7 @@ export default function Checkout({ items, onChange, onClose, onDone }) {
       });
       const next = { id: r.data.id, token: r.checkoutToken };
       save("aura-active-checkout", next);
+      setBank(null);
       setTicket(next);
       setOrder(r.data);
     } catch (e) {
@@ -248,6 +265,7 @@ export default function Checkout({ items, onChange, onClose, onDone }) {
   };
   const reset = () => {
     save("aura-active-checkout", null);
+    setBank(null);
     setTicket(null);
     setOrder(null);
     setError("");
@@ -268,7 +286,21 @@ export default function Checkout({ items, onChange, onClose, onDone }) {
     ? Math.max(0, order.depositAmount - order.amountPaid)
     : 0;
   const syntax = order ? `AURA ${order.id.replaceAll("-", "")}` : "";
-  const qr = paymentQrUrl(bank, remainingDeposit, syntax);
+  const bankNotice = !canPay && (
+    bank === null ? (
+      <p className="muted" role="status">Đang kiểm tra tài khoản nhận tiền…</p>
+    ) : (
+      <p className="inline-error" role="alert">
+        {bank === false
+          ? "Chưa tải được thông tin thanh toán."
+          : "Studio chưa cấu hình tài khoản nhận tiền. Vui lòng liên hệ studio."}{" "}
+        <button type="button" className="text-link" onClick={() => {
+          setBank(null);
+          setBankAttempt((n) => n + 1);
+        }}>Thử lại</button>
+      </p>
+    )
+  );
   return (
     <Modal
       title={ticket ? "Lịch hẹn của bạn" : "Giỏ dịch vụ"}
@@ -289,14 +321,20 @@ export default function Checkout({ items, onChange, onClose, onDone }) {
                       ? "Cuộc hẹn đã được xác nhận"
                       : expired
                         ? "Thời gian giữ chỗ đã kết thúc"
-                        : "Đã giữ chỗ cho bạn"}
+                        : remainingDeposit === 0
+                          ? "Đang chờ studio xác nhận"
+                          : "Đã giữ chỗ cho bạn"}
                   </h3>
                   <p>
                     {paid
                       ? "Hẹn gặp bạn tại Aura. Hãy lưu lại mã lịch hẹn bên dưới."
                       : expired
-                        ? "Bạn có thể đặt lại theo lịch trống mới nhất."
-                        : `Hoàn tất khoản giữ chỗ trong ${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}.`}
+                        ? order.amountPaid > 0
+                          ? "Đã ghi nhận giao dịch. Hãy liên hệ studio kèm mã lịch hẹn để kiểm tra trước khi đặt lại."
+                          : "Bạn có thể đặt lại theo lịch trống mới nhất."
+                        : remainingDeposit === 0
+                          ? "Đã nhận đủ khoản giữ chỗ. Bạn không cần chuyển thêm."
+                          : `Hoàn tất khoản giữ chỗ trong ${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}.`}
                   </p>
                 </div>
               </div>
@@ -304,59 +342,23 @@ export default function Checkout({ items, onChange, onClose, onDone }) {
               {!paid && !expired && (
                 <>
                   <div className="payment-box">
-                    <p className="eyebrow">KHOẢN CẦN THANH TOÁN ĐỂ GIỮ CHỖ</p>
-                    <strong className="payment-amount">
-                      {remainingDeposit
-                        ? money(remainingDeposit)
-                        : "Đã nhận đủ khoản giữ chỗ"}
-                    </strong>
-                    {remainingDeposit > 0 &&
-                      (qr && qr !== failedQr ? (
-                        <img
-                          key={qr}
-                          className="payment-qr"
-                          src={qr}
-                          alt="QR chuyển khoản giữ chỗ"
-                          referrerPolicy="no-referrer"
-                          onError={() => setFailedQr(qr)}
-                        />
-                      ) : (
-                        <p className="muted">
-                          {bank
-                            ? "QR chưa tải được. Bạn có thể chuyển khoản theo thông tin bên dưới."
-                            : "Đang tải thông tin tài khoản…"}
-                        </p>
-                      ))}
-                    {bank && (
-                      <div className="bank-details">
-                        <span>{bank.bankName}</span>
-                        <strong>{bank.accountNumber}</strong>
-                        <span>{bank.accountHolder}</span>
-                      </div>
+                    {remainingDeposit > 0 && (
+                      <>
+                        <p className="eyebrow">KHOẢN CẦN THANH TOÁN ĐỂ GIỮ CHỖ</p>
+                        <strong className="payment-amount">
+                          {money(remainingDeposit)}
+                        </strong>
+                        {canPay ? (
+                          <TransferDetails
+                            bank={bank}
+                            remainingDeposit={remainingDeposit}
+                            syntax={syntax}
+                            setStatusError={setStatusError}
+                          />
+                        ) : bankNotice}
+                      </>
                     )}
-                    <button
-                      className="copy-reference"
-                      onClick={async () => {
-                        try {
-                          await navigator.clipboard.writeText(syntax);
-                          setCopied(true);
-                        } catch {
-                          setStatusError(
-                            "Hãy sao chép mã đơn hiển thị bên dưới.",
-                          );
-                        }
-                      }}
-                    >
-                      <span>{syntax}</span>
-                      <Copy size={15} />
-                      {copied && <small>Đã sao chép</small>}
-                    </button>
-                    <p className="muted">
-                      {remainingDeposit
-                        ? "Chuyển đúng số tiền và nội dung. Trạng thái chỉ đổi sau khi studio hoặc hệ thống ngân hàng xác nhận nhận tiền."
-                        : "Studio đã ghi nhận khoản tiền và đang kiểm tra lịch. Bạn không cần chuyển thêm khoản giữ chỗ."}
-                    </p>
-                    <Button className="button-outline" onClick={refresh}>
+                    <Button className="button-outline" onClick={() => setRefreshKey((n) => n + 1)}>
                       <RefreshCw size={16} />
                       Kiểm tra trạng thái
                     </Button>
@@ -656,6 +658,7 @@ export default function Checkout({ items, onChange, onClose, onDone }) {
                     : "Chi phí sẽ hiện sau khi kiểm tra giỏ dịch vụ."}
               </p>
             )}
+            {bankNotice}
             <label className="consent">
               <input
                 type="checkbox"
@@ -670,7 +673,7 @@ export default function Checkout({ items, onChange, onClose, onDone }) {
             </label>
             <Button
               busy={busy}
-              disabled={!quote?.bookingAcknowledgement || quoteBusy || !consent}
+              disabled={!canPay || !quote?.bookingAcknowledgement || quoteBusy || !consent}
               type="submit"
             >
               Giữ chỗ cho tôi <ArrowRight size={17} />
@@ -683,5 +686,54 @@ export default function Checkout({ items, onChange, onClose, onDone }) {
         </form>
       )}
     </Modal>
+  );
+}
+
+function TransferDetails({ bank, remainingDeposit, syntax, setStatusError }) {
+  const [copied, setCopied] = useState(false);
+  const [failedQr, setFailedQr] = useState(null);
+  const qr = paymentQrUrl(bank, remainingDeposit, syntax);
+  return (
+    <>
+      {qr && qr !== failedQr ? (
+        <img
+          key={qr}
+          className="payment-qr"
+          src={qr}
+          alt="QR chuyển khoản giữ chỗ"
+          referrerPolicy="no-referrer"
+          onError={() => setFailedQr(qr)}
+        />
+      ) : (
+        <p className="muted">
+          QR chưa tải được. Bạn có thể chuyển khoản theo thông tin bên dưới.
+        </p>
+      )}
+      <div className="bank-details">
+        <span>{bank.bankName}</span>
+        <strong>{bank.accountNumber}</strong>
+        <span>{bank.accountHolder}</span>
+      </div>
+      <button
+        className="copy-reference"
+        onClick={async () => {
+          try {
+            await navigator.clipboard.writeText(syntax);
+            setCopied(true);
+          } catch {
+            setStatusError(
+              "Hãy sao chép mã đơn hiển thị bên dưới.",
+            );
+          }
+        }}
+      >
+        <span>{syntax}</span>
+        <Copy size={15} />
+        {copied && <small>Đã sao chép</small>}
+      </button>
+      <p className="muted">
+        Kiểm tra tên người nhận trước khi chuyển đúng số tiền và nội dung. Trạng thái sẽ cập nhật sau khi nhận được xác nhận.
+      </p>
+    </>
   );
 }

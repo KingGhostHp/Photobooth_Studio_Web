@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { motion } from "motion/react";
+import { motion, useReducedMotion } from "motion/react";
 import {
   ArrowRight,
   ArrowUpRight,
@@ -21,6 +21,8 @@ import { images, money, imageFallback } from "./api";
 import { Modal, Button, Eyebrow, SectionHeading, ArrowLink, Empty } from "./UI";
 import { Dropdown } from "./Dropdown";
 import { ProductGallery } from "./ProductGallery";
+import { HomeFilm } from "./film/FilmViewer";
+import { BrandIcon, Wordmark } from "./Brand";
 const nav = [
   ["/", "Trang chủ"],
   ["/costumes", "Trang phục"],
@@ -40,7 +42,7 @@ export function Header({ route, count, openCart }) {
       </div>
       <header className="site-header">
         <a href="#/" className="wordmark" aria-label="Aura Studio, trang chủ">
-          aura<span>✳</span>
+          <Wordmark />
           <small>STUDIO & WARDROBE</small>
         </a>
         <nav aria-label="Điều hướng chính" className={menu ? "open" : ""}>
@@ -87,7 +89,7 @@ export function Footer() {
       <div className="footer-main">
         <div>
           <a className="wordmark" href="#/">
-            aura<span>✳</span>
+            <Wordmark reverse />
           </a>
           <h2>
             Let’s make
@@ -134,7 +136,7 @@ export function Footer() {
     </footer>
   );
 }
-export function Home({ catalog, onProduct, onPackage }) {
+export function Home({ catalog, onProduct, onPackage, favorites, onFavorite }) {
   return (
     <>
       <section className="hero container">
@@ -175,49 +177,12 @@ export function Home({ catalog, onProduct, onPackage }) {
               <strong>Studio. Trang phục. Photobooth.</strong>
               <span>Ba cách để kể câu chuyện của bạn.</span>
             </div>
-            <span className="hero-index">01 / AURA</span>
-          </div>
-        </div>
-        <motion.div
-          className="hero-visual"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ duration: 0.8 }}
-        >
-          <img
-            className="hero-photo"
-            src={images.heritage}
-            alt="Chân dung trong cổ phục Nhật Bình thêu vàng, ánh sáng ấm"
-            fetchPriority="high"
-          />
-          <div className="hero-photo-top">
-            <span>AURA / THE EDITORIAL</span>
-            <span>COLLECTION 01</span>
-          </div>
-          <div className="hero-photo-caption">
-            <div>
-              <small>DI SẢN, QUA MỘT GÓC NHÌN MỚI</small>
-              <p>
-                Heritage,
-                <br />
-                <i>reimagined.</i>
-              </p>
-            </div>
-            <a
-              href="#/costumes?category=co-phuc"
-              className="round-link"
-              aria-label="Khám phá bộ sưu tập cổ phục"
-            >
-              <ArrowUpRight size={25} />
+            <a className="hero-index" href="#/costumes?category=co-phuc">
+              Xem cổ phục <ArrowUpRight size={13} />
             </a>
           </div>
-          <div className="hero-stamp">
-            made to
-            <br />
-            <i>remember</i>
-            <span>✳</span>
-          </div>
-        </motion.div>
+        </div>
+        <HomeFilm />
       </section>
       <div className="brand-strip">
         <div className="container">
@@ -333,7 +298,8 @@ export function Home({ catalog, onProduct, onPackage }) {
           </SectionHeading>
           <div className="product-grid">
             {catalog.costumes.slice(0, 4).map((item) => (
-              <ProductCard key={item.id} item={item} onSelect={onProduct} />
+              <ProductCard key={item.id} item={item} onSelect={onProduct}
+                favorite={favorites.includes(item.id)} onFavorite={onFavorite} />
             ))}
           </div>
         </div>
@@ -347,7 +313,7 @@ export function Home({ catalog, onProduct, onPackage }) {
             {[images.aodai, images.heritage, images.aodai].map((src, i) => (
               <img key={i} src={src} alt="" loading="lazy" />
             ))}
-            <span>aura ✳</span>
+            <span><Wordmark /></span>
           </div>
           <div className="photo-strip strip-two">
             {[images.suit, images.heritage, images.suit].map((src, i) => (
@@ -440,32 +406,13 @@ export function Home({ catalog, onProduct, onPackage }) {
     </>
   );
 }
-export function ProductCard({ item, onSelect }) {
-  const [favorite, setFavorite] = useState(() => {
-    try {
-      return JSON.parse(
-        localStorage.getItem("aura-favorites") || "[]",
-      ).includes(item.id);
-    } catch {
-      return false;
-    }
-  });
-  const toggle = () => {
-    try {
-      const all = JSON.parse(localStorage.getItem("aura-favorites") || "[]");
-      localStorage.setItem(
-        "aura-favorites",
-        JSON.stringify(
-          favorite ? all.filter((id) => id !== item.id) : [...all, item.id],
-        ),
-      );
-    } catch {
-      /* optional */
-    }
-    setFavorite(!favorite);
-  };
+function ProductCard({ item, onSelect, favorite, onFavorite, animateLayout }) {
   return (
-    <article className="product-card">
+    <motion.article
+      className="product-card"
+      layout={animateLayout ? "position" : false}
+      transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+    >
       <div className="product-image">
         <button
           className="product-open"
@@ -481,8 +428,8 @@ export function ProductCard({ item, onSelect }) {
         </button>
         <button
           className={`favorite ${favorite ? "selected" : ""}`}
-          onClick={toggle}
-          aria-label={favorite ? "Bỏ yêu thích" : "Lưu yêu thích"}
+          onClick={() => onFavorite(item.id)}
+          aria-label={`${favorite ? "Bỏ yêu thích" : "Lưu yêu thích"} ${item.name}`}
           aria-pressed={favorite}
         >
           <Heart size={17} fill={favorite ? "currentColor" : "none"} />
@@ -511,24 +458,42 @@ export function ProductCard({ item, onSelect }) {
       <p className="product-price">
         {money(item.rentalPrice)} <span>/ ngày</span>
       </p>
-    </article>
+    </motion.article>
   );
 }
-export function Collection({ catalog, onSelect, query }) {
+function searchText(value) {
+  return value.toLowerCase().normalize("NFD")
+    .replace(/\p{M}/gu, "").replaceAll("đ", "d").trim().replace(/\s+/g, " ");
+}
+
+export function Collection({ catalog, onSelect, query, favorites, onFavorite }) {
+  const reduceMotion = useReducedMotion();
   const [category, setCategory] = useState(
     new URLSearchParams(query).get("category") || "all",
   );
+  const [savedOnly, setSavedOnly] = useState(false);
+  const [size, setSize] = useState("");
   const [gender, setGender] = useState("all");
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState("featured");
+  const keyword = searchText(search);
+  const savedCount = catalog.costumes.filter((item) => favorites.includes(item.id)).length;
+  const sizes = [...new Set(catalog.costumes.flatMap((item) => item.sizes || []))];
+  const resetFilters = () => {
+    setSavedOnly(false);
+    setCategory("all");
+    setGender("all");
+    setSize("");
+    setSearch("");
+  };
   const items = catalog.costumes
     .filter(
       (i) =>
         (category === "all" || i.category === category) &&
+        (!savedOnly || favorites.includes(i.id)) &&
+        (!size || i.sizes?.includes(size)) &&
         (gender === "all" || i.gender === gender) &&
-        `${i.name} ${i.code} ${i.description}`
-          .toLocaleLowerCase("vi")
-          .includes(search.toLocaleLowerCase("vi")),
+        (!keyword || searchText([i.name, i.code, i.categoryName, i.description].join(" ")).includes(keyword)),
     )
     .sort((a, b) =>
       sort === "low"
@@ -552,9 +517,10 @@ export function Collection({ catalog, onSelect, query }) {
           Chọn thiết kế, kích cỡ và ngày bạn muốn khoác lên mình.
         </p>
       </div>
-      <div className="category-tabs" aria-label="Danh mục trang phục">
+      <div className="category-tabs" role="group" aria-label="Danh mục trang phục">
         <button
           onClick={() => setCategory("all")}
+          aria-pressed={category === "all"}
           className={category === "all" ? "active" : ""}
         >
           Tất cả <span>{catalog.costumes.length}</span>
@@ -563,6 +529,7 @@ export function Collection({ catalog, onSelect, query }) {
           <button
             key={c.id}
             onClick={() => setCategory(c.id)}
+            aria-pressed={category === c.id}
             className={category === c.id ? "active" : ""}
           >
             {c.name}
@@ -574,16 +541,26 @@ export function Collection({ catalog, onSelect, query }) {
           <Search size={17} />
           <input
             aria-label="Tìm trang phục"
-            placeholder="Tìm một thiết kế, một cảm hứng…"
+            placeholder="Tìm theo tên, mã hoặc danh mục"
+            type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
         </label>
-        <span className="result-count">{items.length} thiết kế</span>
+        <button className="saved-filter" aria-pressed={savedOnly}
+          onClick={() => setSavedOnly(!savedOnly)}>
+          <Heart size={15} fill={savedOnly ? "currentColor" : "none"} />
+          Đã lưu ({savedCount})
+        </button>
         <Dropdown label="Giới tính" value={gender} onChange={setGender}
           options={[
             { value: "all", label: "Mọi phong cách" },
             ...["Nữ", "Nam", "Unisex"].map((value) => ({ value, label: value })),
+          ]} />
+        <Dropdown label="Kích cỡ" value={size} onChange={setSize}
+          options={[
+            { value: "", label: "Mọi cỡ" },
+            ...sizes.map((value) => ({ value, label: String(value) })),
           ]} />
         <Dropdown label="Sắp xếp" value={sort} onChange={setSort}
           options={[
@@ -592,29 +569,38 @@ export function Collection({ catalog, onSelect, query }) {
             { value: "high", label: "Giá từ cao đến thấp" },
           ]} />
       </div>
+      <div className="catalog-results">
+        <span className="result-count" role="status">{items.length} thiết kế</span>
+        {(keyword || savedOnly || size || category !== "all" || gender !== "all") && (
+          <button onClick={resetFilters}>Xóa bộ lọc <X size={14} /></button>
+        )}
+      </div>
       {items.length ? (
         <div className="product-grid collection-grid">
           {items.map((item) => (
-            <ProductCard key={item.id} item={item} onSelect={onSelect} />
+            <ProductCard key={item.id} item={item}
+              onSelect={() => onSelect({ ...item, selectedSize: size })}
+              favorite={favorites.includes(item.id)}
+              onFavorite={onFavorite}
+              animateLayout={!reduceMotion}
+            />
           ))}
         </div>
       ) : (
         <Empty
-          title="Chưa tìm thấy thiết kế phù hợp"
+          title={savedOnly && !savedCount ? "Bạn chưa lưu thiết kế nào" : "Chưa tìm thấy thiết kế phù hợp"}
           action={
             <Button
               className="button-outline"
-              onClick={() => {
-                setCategory("all");
-                setGender("all");
-                setSearch("");
-              }}
+              onClick={resetFilters}
             >
               Xem lại tất cả
             </Button>
           }
         >
-          Thử một từ khóa khác hoặc mở rộng bộ lọc nhé.
+          {savedOnly && !savedCount
+            ? "Nhấn vào trái tim trên ảnh để lưu trang phục bạn thích."
+            : "Thử một từ khóa khác hoặc mở rộng bộ lọc nhé."}
         </Empty>
       )}
       <div className="collection-note">
@@ -630,7 +616,7 @@ export function Collection({ catalog, onSelect, query }) {
   );
 }
 export function ProductDetails({ item, onClose, onAdd }) {
-  const [size, setSize] = useState(item.sizes?.[0] || "");
+  const [size, setSize] = useState(item.selectedSize || item.sizes?.[0] || "");
   const [quantity, setQuantity] = useState(1);
   const [customQuantity, setCustomQuantity] = useState(false);
   const quantityInput = useRef(null);
@@ -897,7 +883,9 @@ export function PackageOptions({ item, addons, onClose, onAdd }) {
   );
 }
 export function Photobooth({ catalog, onAdd }) {
-  const [selected, setSelected] = useState(catalog.photobooth[0]);
+  const [selectedId, setSelectedId] = useState(null);
+  const selected = catalog.photobooth.find((item) => item.id === selectedId) ?? catalog.photobooth[0];
+  const reduceMotion = useReducedMotion();
   if (!selected)
     return (
       <Empty title="Concept đang được chuẩn bị">
@@ -920,35 +908,31 @@ export function Photobooth({ catalog, onAdd }) {
         </p>
       </div>
       <div className="booth-layout">
-        <div className="booth-preview">
-          <div className="photo-strip booth-strip">
-            {[images.aodai, images.suit, images.heritage].map((src, i) => (
-              <img
-                key={i}
-                src={src}
-                alt="Ảnh minh họa Photobooth từ bộ sưu tập Aura"
-              />
-            ))}
-            <span>
-              aura ✳<small>YOUR MOMENT, PRINTED.</small>
-            </span>
-          </div>
-          <span className="booth-spark">✳</span>
-          <p>
-            Những khoảnh khắc nhỏ,
-            <br />
-            <i>những kỷ niệm dài lâu.</i>
-          </p>
+        <div className="booth-preview" aria-live="polite">
+          <motion.figure
+            className="concept-print"
+            key={selected.id}
+            initial={reduceMotion ? false : { opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.22, ease: "easeOut" }}
+          >
+            <ConceptImage concept={selected} />
+            <figcaption>
+              <span>{selected.name}</span>
+              <BrandIcon />
+            </figcaption>
+          </motion.figure>
         </div>
         <div className="booth-options">
-          <Eyebrow>01 / CHỌN CONCEPT CỦA BẠN</Eyebrow>
-          {catalog.photobooth.map((concept, i) => (
+          <Eyebrow>CHỌN CONCEPT CỦA BẠN</Eyebrow>
+          {catalog.photobooth.map((concept) => (
             <button
               className={`concept-option ${selected.id === concept.id ? "selected" : ""}`}
               key={concept.id}
-              onClick={() => setSelected(concept)}
+              onClick={() => setSelectedId(concept.id)}
+              aria-pressed={selected.id === concept.id}
             >
-              <span className="concept-number">0{i + 1}</span>
+              <ConceptImage concept={concept} thumbnail />
               <div>
                 <h3>{concept.name}</h3>
                 <p>{concept.description}</p>
@@ -988,13 +972,22 @@ export function Photobooth({ catalog, onAdd }) {
               Chọn ngày & ca chụp <ArrowRight size={17} />
             </Button>
           </div>
-          <p className="muted">
-            Ảnh trên là minh họa. Chi tiết concept và quyền lợi theo thông tin
-            studio.
-          </p>
         </div>
       </div>
     </div>
+  );
+}
+function ConceptImage({ concept, thumbnail = false }) {
+  const [failed, setFailed] = useState(null);
+  return (
+    <span className={thumbnail ? "concept-thumb" : "concept-photo"}>
+      {concept.image && failed !== concept.image ? (
+        <img src={concept.image} alt={thumbnail ? "" : concept.name}
+          onError={() => setFailed(concept.image)} />
+      ) : (
+        <Camera size={thumbnail ? 18 : 38} aria-label="Chưa có ảnh xem trước" />
+      )}
+    </span>
   );
 }
 export function Lookbook() {

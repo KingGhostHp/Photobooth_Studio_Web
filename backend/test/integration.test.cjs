@@ -10,8 +10,12 @@ if (!enabled) {
     () => {},
   );
 } else {
+  const testUrl = new URL(process.env.TEST_DATABASE_URL);
+  assert.ok(!/(^|\.)db\.prisma\.io$/i.test(testUrl.hostname) &&
+    !testUrl.searchParams.has("host") && !testUrl.searchParams.has("database"),
+    "Never run destructive integration tests on Prisma Postgres or with connection overrides");
   assert.match(
-    new URL(process.env.TEST_DATABASE_URL).pathname,
+    testUrl.pathname,
     /_test$/,
     "Integration tests only accept a dedicated *_test database",
   );
@@ -19,7 +23,6 @@ if (!enabled) {
   const { pool, initDb } = require("../src/db");
   const {
     registerStudio,
-    migrateStudio,
     transaction,
     recordPayment,
   } = require("../src/studio");
@@ -70,7 +73,6 @@ if (!enabled) {
     });
   before(async () => {
     await initDb();
-    await migrateStudio(pool);
     await pool.query(
       "TRUNCATE studio_payments,orders,visitor_logs,analytics_monthly_summaries",
     );
@@ -86,7 +88,7 @@ if (!enabled) {
     ).rows[0].id;
     bank = (
       await pool.query(
-        "SELECT account_number FROM bank_configs WHERE id='primary_bank'",
+        "UPDATE bank_configs SET bank_bin='970422', account_number='0000012345', account_holder='TEST ONLY', is_auto_confirm_enabled=true WHERE id='primary_bank' RETURNING account_number",
       )
     ).rows[0].account_number;
     const app = express();
@@ -94,7 +96,6 @@ if (!enabled) {
     registerStudio(app, pool);
     registerAnalytics(app, pool);
     registerCostumes(app, pool);
-    app.get("/api/health", (req, res) => res.json({ status: "OK" }));
     app.use((err, req, res, next) =>
       res
         .status(err.status || 500)
@@ -114,11 +115,19 @@ if (!enabled) {
     assert.equal(data.totalOrders, 0);
     assert.equal(data.totalVisitorsAllTime, 0);
   });
-  test("the public health check accepts GET and HEAD without a session", async () => {
-    assert.equal((await request("/api/health")).status, 200);
+  test("GET and HEAD liveness checks run no SQL, and DB probes share a query", async (t) => {
+    const spy = t.mock.method(pool, "connect");
+    assert.deepEqual((await request("/api/health")).data, { status: "OK" });
     const head = await fetch(`${base}/api/health`, { method: "HEAD" });
     assert.equal(head.status, 200);
     assert.equal(await head.text(), "");
+    assert.equal(spy.mock.callCount(), 0);
+    const probes = await Promise.all([request("/api/health/db"), request("/api/health/db")]);
+    for (const result of probes) {
+      assert.equal(result.status, 200);
+      assert.deepEqual(result.data, { status: "OK", provider: "postgresql" });
+    }
+    assert.equal(spy.mock.callCount(), 1);
   });
   test("administrator access, CSRF, private cookies and logout", async () => {
     assert.equal((await request("/api/admin/orders")).status, 401);
@@ -165,6 +174,58 @@ if (!enabled) {
       body: { username: "test-admin", password: "test-password-only" },
     });
     cookie = again.response.headers.get("set-cookie").split(";")[0];
+  });
+  test("only admins can publish six ordered film frames and their crops", async () => {
+    const path = "/api/film";
+    const save = (frames, headers = { Cookie: cookie }) =>
+      request(path, { method: "PUT", headers, body: { frames } });
+    const frames = Array.from({ length: 6 }, (_, i) => ({
+      image: i === 1 ? "suit" : "heritage", zoom: 1.25, x: i * 10, y: 50,
+    }));
+    await pool.query("DELETE FROM studio_film");
+    assert.equal((await request(path)).data.data, null);
+    assert.equal((await save(frames, {})).status, 401);
+    assert.equal((await save(frames)).status, 200);
+    assert.equal((await save(frames.slice(1))).status, 400);
+    for (const bad of [{ zoom: 4 }, { x: -1 }, { y: "30" }, { image: "https://external.invalid/photo" }]) {
+      assert.equal((await save([{ ...frames[0], ...bad }, ...frames.slice(1)])).status, 400);
+    }
+    assert.deepEqual((await request(path)).data.data, frames);
+    await pool.query("DELETE FROM studio_film");
+  });
+  test("missing and legacy payees cannot issue a booking or expose a payment QR", async () => {
+    const path = "/api/payment/bank-config";
+    const config = (await request(path)).data.data;
+    const update = (body) => request(path, { method: "PUT", headers: { Cookie: cookie }, body });
+    const sample = "0975397923";
+    try {
+      assert.equal((await request(path, { method: "PUT", body: config })).status, 401);
+      assert.equal((await update({ ...config, accountNumber: sample })).status, 400);
+      await pool.query("DELETE FROM bank_configs WHERE id='primary_bank'");
+      for (const number of [null, "", sample]) {
+        if (number === "") await pool.query("INSERT INTO bank_configs (id) VALUES ('primary_bank')");
+        if (number === sample) await pool.query(
+          "UPDATE bank_configs SET account_number=$1, account_holder='AURA STUDIO', qr_type='custom_image', custom_qr_image='test' WHERE id='primary_bank'",
+          [number],
+        );
+        const result = (await request(path)).data.data;
+        assert.equal(result.accountNumber, "");
+        assert.equal(result.accountHolder, "");
+        assert.equal(result.customQrImage, null);
+        assert.equal((await create(body([costume()]))).status, 409);
+        const callback = await pay("AUR-20991231-ABCDEF12", 2000, crypto.randomUUID(), {
+          accountNumber: number,
+        });
+        assert.equal(callback.status, 409);
+      }
+      assert.equal((await pool.query("SELECT id FROM orders")).rowCount, 0);
+      assert.equal((await pool.query("SELECT transaction_id FROM studio_payments")).rowCount, 0);
+      await pool.query("DELETE FROM bank_configs WHERE id='primary_bank'");
+    } finally {
+      const saved = await update(config);
+      assert.equal(saved.status, 200);
+      assert.deepEqual((await request(path)).data.data, config);
+    }
   });
   test("catalog saves galleries, changes covers and preserves legacy images", async () => {
     const id = "GALLERY-INTEGRATION-TEST";
