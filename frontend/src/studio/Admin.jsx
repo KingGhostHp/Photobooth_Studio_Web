@@ -148,7 +148,7 @@ export default function Admin() {
       >
         <div className="admin-sidebar-heading">
           <a
-            href="#/"
+            href="/"
             className="wordmark"
             aria-label="Aura Studio, mở website"
           >
@@ -197,7 +197,7 @@ export default function Admin() {
           ))}
         </nav>
         <div className="admin-sidebar-bottom">
-          <a href="#/" aria-label="Mở website" title="Mở website">
+          <a href="/" aria-label="Mở website" title="Mở website">
             <ArrowUpRight size={16} />
             <span className="admin-nav-label">Mở website</span>
           </a>
@@ -351,7 +351,7 @@ function Login({ configured, onLogin }) {
   };
   return (
     <div className="login-page">
-      <a href="#/" className="wordmark">
+      <a href="/" className="wordmark">
         <Wordmark />
         <small>STUDIO & WARDROBE</small>
       </a>
@@ -410,7 +410,7 @@ function Login({ configured, onLogin }) {
             Đăng nhập studio <ArrowUpRight size={17} />
           </Button>
         </form>
-        <a href="#/" className="text-link">
+        <a href="/" className="text-link">
           <ArrowLeft size={15} />
           Trở về website
         </a>

@@ -22,26 +22,22 @@ import { Modal, Button, Eyebrow, SectionHeading, ArrowLink, Empty } from "./UI";
 import { Dropdown } from "./Dropdown";
 import { ProductGallery } from "./ProductGallery";
 import { HomeFilm } from "./film/FilmViewer";
-import { BrandIcon, Wordmark } from "./Brand";
-const nav = [
-  ["/", "Trang chủ"],
-  ["/costumes", "Trang phục"],
-  ["/packages", "Gói chụp"],
-  ["/photobooth", "Photobooth"],
-  ["/lookbook", "Lookbook"],
-];
+import { Wordmark } from "./Brand";
+import { revealOnScroll } from "./reveal";
+import { publicPages } from "../seo";
+const nav = publicPages.map(([path, page]) => [path, page.label]);
 export function Header({ route, count, openCart }) {
   const [menu, setMenu] = useState(false);
   return (
     <>
       <div className="announcement">
         <span>Một chút chuẩn bị. Một buổi chụp thật đáng nhớ.</span>
-        <a href="#/lookup">
+        <a href="/lookup">
           Tra cứu lịch hẹn <ArrowUpRight size={12} />
         </a>
       </div>
       <header className="site-header">
-        <a href="#/" className="wordmark" aria-label="Aura Studio, trang chủ">
+        <a href="/" className="wordmark" aria-label="Aura Studio, trang chủ">
           <Wordmark />
           <small>STUDIO & WARDROBE</small>
         </a>
@@ -49,7 +45,7 @@ export function Header({ route, count, openCart }) {
           {nav.map(([path, label]) => (
             <a
               key={path}
-              href={`#${path}`}
+              href={path}
               className={route === path ? "active" : ""}
               aria-current={route === path ? "page" : undefined}
               onClick={() => setMenu(false)}
@@ -67,7 +63,7 @@ export function Header({ route, count, openCart }) {
             <ShoppingBag size={19} />
             <span className="cart-count">{count}</span>
           </button>
-          <a className="button button-small header-book" href="#/photobooth">
+          <a className="button button-small header-book" href="/photobooth">
             Đặt lịch ngay <ArrowUpRight size={16} />
           </a>
           <button
@@ -87,8 +83,8 @@ export function Footer() {
   return (
     <footer className="site-footer">
       <div className="footer-main">
-        <div>
-          <a className="wordmark" href="#/">
+        <div ref={revealOnScroll}>
+          <a className="wordmark" href="/">
             <Wordmark reverse />
           </a>
           <h2>
@@ -96,17 +92,17 @@ export function Footer() {
             <br />
             <i>something yours.</i>
           </h2>
-          <ArrowLink href="#/photobooth">Bắt đầu câu chuyện của bạn</ArrowLink>
+          <ArrowLink href="/photobooth">Bắt đầu câu chuyện của bạn</ArrowLink>
         </div>
-        <div>
+        <div ref={revealOnScroll}>
           <p className="eyebrow">KHÁM PHÁ AURA</p>
           {nav.slice(1).map(([path, label]) => (
-            <a key={path} href={`#${path}`}>
+            <a key={path} href={path}>
               {label}
             </a>
           ))}
         </div>
-        <div>
+        <div ref={revealOnScroll}>
           <p className="eyebrow">KẾT NỐI VỚI STUDIO</p>
           <a href="tel:0975397923">
             <Phone size={15} />
@@ -125,10 +121,10 @@ export function Footer() {
           </a>
         </div>
       </div>
-      <div className="footer-bottom">
+      <div ref={revealOnScroll} className="footer-bottom">
         <span>© {new Date().getFullYear()} Aura Studio.</span>
-        <a href="#/lookup">Tra cứu đơn</a>
-        <a href="#/admin">
+        <a href="/lookup">Tra cứu đơn</a>
+        <a href="/admin">
           Quản trị studio <ArrowUpRight size={12} />
         </a>
         <span>MADE FOR YOUR MOMENTS</span>
@@ -136,55 +132,60 @@ export function Footer() {
     </footer>
   );
 }
+export function Hero() {
+  return (
+    <section className="hero container">
+      <div className="hero-copy">
+        <motion.div
+          initial={{ opacity: 0, y: 15 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.55 }}
+        >
+          <Eyebrow>YOUR MOMENT, YOUR AURA</Eyebrow>
+          <h1>
+            Một khoảnh khắc.
+            <br />
+            Một dấu ấn
+            <br />
+            <em>rất riêng.</em>
+            <span className="hero-spark" aria-hidden="true">✳</span>
+          </h1>
+          <p>
+            Không cần trở thành ai khác. Chỉ cần là bạn —
+            <br className="desktop-break" /> với một bộ trang phục đẹp, một
+            góc nhìn mới
+            <br className="desktop-break" /> và những khoảnh khắc đáng giữ
+            lại.
+          </p>
+          <div className="hero-buttons">
+            <a href="/packages" className="button">
+              Tìm trải nghiệm của bạn <ArrowUpRight size={18} />
+            </a>
+            <ArrowLink href="/lookbook">Xem lookbook</ArrowLink>
+          </div>
+        </motion.div>
+        <div className="hero-footnote">
+          <span className="mini-aperture">
+            <Aperture size={23} />
+          </span>
+          <div>
+            <strong>Studio. Trang phục. Photobooth.</strong>
+            <span>Ba cách để kể câu chuyện của bạn.</span>
+          </div>
+          <a className="hero-index" href="/costumes?category=co-phuc">
+            Xem cổ phục <ArrowUpRight size={13} />
+          </a>
+        </div>
+      </div>
+      <HomeFilm />
+    </section>
+  );
+}
+
 export function Home({ catalog, onProduct, onPackage, favorites, onFavorite }) {
   return (
     <>
-      <section className="hero container">
-        <div className="hero-copy">
-          <motion.div
-            initial={{ opacity: 0, y: 15 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.55 }}
-          >
-            <Eyebrow>YOUR MOMENT, YOUR AURA</Eyebrow>
-            <h1>
-              Một khoảnh khắc.
-              <br />
-              Một dấu ấn
-              <br />
-              <em>rất riêng.</em>
-              <span className="hero-spark">✳</span>
-            </h1>
-            <p>
-              Không cần trở thành ai khác. Chỉ cần là bạn —
-              <br className="desktop-break" /> với một bộ trang phục đẹp, một
-              góc nhìn mới
-              <br className="desktop-break" /> và những khoảnh khắc đáng giữ
-              lại.
-            </p>
-            <div className="hero-buttons">
-              <a href="#/packages" className="button">
-                Tìm trải nghiệm của bạn <ArrowUpRight size={18} />
-              </a>
-              <ArrowLink href="#/lookbook">Xem lookbook</ArrowLink>
-            </div>
-          </motion.div>
-          <div className="hero-footnote">
-            <span className="mini-aperture">
-              <Aperture size={23} />
-            </span>
-            <div>
-              <strong>Studio. Trang phục. Photobooth.</strong>
-              <span>Ba cách để kể câu chuyện của bạn.</span>
-            </div>
-            <a className="hero-index" href="#/costumes?category=co-phuc">
-              Xem cổ phục <ArrowUpRight size={13} />
-            </a>
-          </div>
-        </div>
-        <HomeFilm />
-      </section>
-      <div className="brand-strip">
+      <div ref={revealOnScroll} className="brand-strip">
         <div className="container">
           <span>CHÚNG MÌNH LO PHẦN CHUẨN BỊ.</span>
           <p>
@@ -205,7 +206,7 @@ export function Home({ catalog, onProduct, onPackage, favorites, onFavorite }) {
             </>
           }
           link="Khám phá dịch vụ"
-          href="#/packages"
+          href="/packages"
         >
           Từ chọn một bộ đồ thật hợp đến lưu lại một buổi hẹn vui.
         </SectionHeading>
@@ -216,7 +217,7 @@ export function Home({ catalog, onProduct, onPackage, favorites, onFavorite }) {
               title: "Tủ đồ của những cảm hứng",
               desc: "Áo dài, cổ phục, vest và những lựa chọn cho buổi chụp của bạn.",
               image: images.aodai,
-              href: "#/costumes",
+              href: "/costumes",
               tag: "THE WARDROBE",
             },
             {
@@ -224,7 +225,7 @@ export function Home({ catalog, onProduct, onPackage, favorites, onFavorite }) {
               title: "Một góc nhìn khác về bạn",
               desc: "Chọn gói chụp, thêm chút makeup và để ekip lo phần còn lại.",
               image: images.suit,
-              href: "#/packages",
+              href: "/packages",
               tag: "THE STUDIO",
             },
             {
@@ -232,11 +233,11 @@ export function Home({ catalog, onProduct, onPackage, favorites, onFavorite }) {
               title: "Một cuộc hẹn, nhiều nụ cười",
               desc: "Chọn concept Photobooth, chọn ca và giữ chỗ cho buổi hẹn tới.",
               image: images.heritage,
-              href: "#/photobooth",
+              href: "/photobooth",
               tag: "THE PHOTOBOOTH",
             },
           ].map((item) => (
-            <a key={item.n} href={item.href} className="experience-card">
+            <a key={item.n} href={item.href} ref={revealOnScroll} className="experience-card">
               <div className="experience-image">
                 <img src={item.image} alt={item.title} loading="lazy" />
                 <span className="image-label">
@@ -254,13 +255,13 @@ export function Home({ catalog, onProduct, onPackage, favorites, onFavorite }) {
       </section>
       {catalog.banners.length > 0 && (
         <section className="container studio-campaigns">
-          <div className="campaign-label">
+          <div ref={revealOnScroll} className="campaign-label">
             <Eyebrow>STUDIO NOTES</Eyebrow>
             <h2>Đang có tại Aura.</h2>
           </div>
           <div className="campaign-grid">
             {catalog.banners.map((banner) => (
-              <article className="campaign-card" key={banner.id}>
+              <article ref={revealOnScroll} className="campaign-card" key={banner.id}>
                 <img
                   src={banner.image}
                   alt={banner.title}
@@ -292,7 +293,7 @@ export function Home({ catalog, onProduct, onPackage, favorites, onFavorite }) {
               </>
             }
             link="Vào tủ đồ"
-            href="#/costumes"
+            href="/costumes"
           >
             Những thiết kế nổi bật từ tủ trang phục của Aura.
           </SectionHeading>
@@ -306,6 +307,7 @@ export function Home({ catalog, onProduct, onPackage, favorites, onFavorite }) {
       </section>
       <section className="photobooth-feature container section">
         <div
+          ref={revealOnScroll}
           className="strip-art"
           aria-label="Minh họa dải ảnh Photobooth từ bộ sưu tập Aura"
         >
@@ -324,7 +326,7 @@ export function Home({ catalog, onProduct, onPackage, favorites, onFavorite }) {
           <span className="art-star">✳</span>
           <small>A LITTLE STRIP. A BIG MEMORY.</small>
         </div>
-        <div className="feature-copy">
+        <div ref={revealOnScroll} className="feature-copy">
           <Eyebrow>STEP IN. BE YOURSELF.</Eyebrow>
           <h2>
             Hẹn nhau một buổi.
@@ -345,7 +347,7 @@ export function Home({ catalog, onProduct, onPackage, favorites, onFavorite }) {
               Đặt ca trực tuyến
             </span>
           </div>
-          <a href="#/photobooth" className="button">
+          <a href="/photobooth" className="button">
             Chọn một cuộc hẹn <ArrowUpRight size={18} />
           </a>
           <small>Dải ảnh minh họa từ bộ sưu tập của studio.</small>
@@ -380,7 +382,7 @@ export function Home({ catalog, onProduct, onPackage, favorites, onFavorite }) {
               "Hoàn tất khoản giữ chỗ. Studio xác nhận và chuẩn bị cho bạn.",
             ],
           ].map(([n, t, d]) => (
-            <div key={n}>
+            <div key={n} ref={revealOnScroll}>
               <span>{n}</span>
               <h3>{t}</h3>
               <p>{d}</p>
@@ -389,7 +391,7 @@ export function Home({ catalog, onProduct, onPackage, favorites, onFavorite }) {
         </div>
       </section>
       {catalog.packages[0] && (
-        <section className="closing-cta container">
+        <section ref={revealOnScroll} className="closing-cta container">
           <div>
             <Eyebrow>YOUR NEXT CHAPTER</Eyebrow>
             <h2>
@@ -409,6 +411,7 @@ export function Home({ catalog, onProduct, onPackage, favorites, onFavorite }) {
 function ProductCard({ item, onSelect, favorite, onFavorite, animateLayout }) {
   return (
     <motion.article
+      ref={revealOnScroll}
       className="product-card"
       layout={animateLayout ? "position" : false}
       transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
@@ -603,7 +606,7 @@ export function Collection({ catalog, onSelect, query, favorites, onFavorite }) 
             : "Thử một từ khóa khác hoặc mở rộng bộ lọc nhé."}
         </Empty>
       )}
-      <div className="collection-note">
+      <div ref={revealOnScroll} className="collection-note">
         <Shirt size={21} />
         <p>
           Chưa chắc kích cỡ nào hợp với bạn?{" "}
@@ -761,7 +764,7 @@ export function Packages({ catalog, onSelect }) {
       </div>
       <div className="package-list">
         {catalog.packages.map((pkg, i) => (
-          <article className="package-card" key={pkg.id}>
+          <article ref={revealOnScroll} className="package-card" key={pkg.id}>
             <div className="package-image">
               <img src={pkg.image} alt={pkg.name} onError={imageFallback} />
               <span>SESSION / 0{i + 1}</span>
@@ -882,114 +885,6 @@ export function PackageOptions({ item, addons, onClose, onAdd }) {
     </Modal>
   );
 }
-export function Photobooth({ catalog, onAdd }) {
-  const [selectedId, setSelectedId] = useState(null);
-  const selected = catalog.photobooth.find((item) => item.id === selectedId) ?? catalog.photobooth[0];
-  const reduceMotion = useReducedMotion();
-  if (!selected)
-    return (
-      <Empty title="Concept đang được chuẩn bị">
-        Aura sẽ cập nhật concept mới tại đây.
-      </Empty>
-    );
-  return (
-    <div className="container page-space">
-      <div className="page-heading centered">
-        <Eyebrow>SMALL STRIPS, BIG FEELINGS</Eyebrow>
-        <h1>
-          Chụp một chút.
-          <br />
-          <i>Vui thật nhiều.</i>
-        </h1>
-        <p>
-          Chọn khung hình cho buổi hẹn tới. Lịch trống được cập nhật
-          <br />
-          khi bạn chọn ngày và giữ chỗ.
-        </p>
-      </div>
-      <div className="booth-layout">
-        <div className="booth-preview" aria-live="polite">
-          <motion.figure
-            className="concept-print"
-            key={selected.id}
-            initial={reduceMotion ? false : { opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.22, ease: "easeOut" }}
-          >
-            <ConceptImage concept={selected} />
-            <figcaption>
-              <span>{selected.name}</span>
-              <BrandIcon />
-            </figcaption>
-          </motion.figure>
-        </div>
-        <div className="booth-options">
-          <Eyebrow>CHỌN CONCEPT CỦA BẠN</Eyebrow>
-          {catalog.photobooth.map((concept) => (
-            <button
-              className={`concept-option ${selected.id === concept.id ? "selected" : ""}`}
-              key={concept.id}
-              onClick={() => setSelectedId(concept.id)}
-              aria-pressed={selected.id === concept.id}
-            >
-              <ConceptImage concept={concept} thumbnail />
-              <div>
-                <h3>{concept.name}</h3>
-                <p>{concept.description}</p>
-              </div>
-              <strong>{money(concept.price)}</strong>
-              <span className="radio-indicator">
-                {selected.id === concept.id && <Check size={12} />}
-              </span>
-            </button>
-          ))}
-          <div className="booth-perks">
-            {(selected.perks || []).map((p) => (
-              <span key={p}>
-                <Check size={15} />
-                {p}
-              </span>
-            ))}
-          </div>
-          <div className="booth-action">
-            <div>
-              <small>Concept đã chọn</small>
-              <strong>
-                {money(selected.price)} <span>/ lượt</span>
-              </strong>
-            </div>
-            <Button
-              onClick={() =>
-                onAdd({
-                  type: "photobooth",
-                  id: selected.id,
-                  name: selected.name,
-                  image: selected.image,
-                  quantity: 1,
-                })
-              }
-            >
-              Chọn ngày & ca chụp <ArrowRight size={17} />
-            </Button>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-function ConceptImage({ concept, thumbnail = false }) {
-  const [failed, setFailed] = useState(null);
-  return (
-    <span className={thumbnail ? "concept-thumb" : "concept-photo"}>
-      {concept.image && failed !== concept.image ? (
-        <img src={concept.image} alt={thumbnail ? "" : concept.name}
-          onError={() => setFailed(concept.image)} />
-      ) : (
-        <Camera size={thumbnail ? 18 : 38} aria-label="Chưa có ảnh xem trước" />
-      )}
-    </span>
-  );
-}
 export function Lookbook() {
   const [selected, setSelected] = useState(null);
   const items = [
@@ -1027,6 +922,7 @@ export function Lookbook() {
       <div className="lookbook-grid">
         {items.map((item, i) => (
           <button
+            ref={revealOnScroll}
             key={item.tag}
             onClick={() => setSelected(item)}
             className={`lookbook-item look-${i}`}
@@ -1042,9 +938,9 @@ export function Lookbook() {
           </button>
         ))}
       </div>
-      <div className="lookbook-note">
+      <div ref={revealOnScroll} className="lookbook-note">
         <span>YOUR STORY COULD BE NEXT.</span>
-        <ArrowLink href="#/packages">Cùng tạo một bộ ảnh riêng</ArrowLink>
+        <ArrowLink href="/packages">Cùng tạo một bộ ảnh riêng</ArrowLink>
       </div>
       {selected && (
         <Modal title={selected.title} onClose={() => setSelected(null)} wide>
@@ -1061,7 +957,7 @@ export function Lookbook() {
 }
 
 function campaignHref(value = "") {
-  if (value.startsWith("#/")) return value;
+  if (/^#?\/(?!\/)/.test(value)) return value.replace(/^#/, "");
   if (/^https?:\/\//i.test(value)) return value;
-  return /costume|trang-phuc/.test(value) ? "#/costumes" : "#/packages";
+  return /costume|trang-phuc/.test(value) ? "/costumes" : "/packages";
 }

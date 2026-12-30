@@ -414,14 +414,9 @@ export default function Checkout({ items, onChange, onClose, onDone }) {
         <Empty
           title="Một câu chuyện đang chờ bắt đầu"
           action={
-            <Button
-              onClick={() => {
-                onClose();
-                window.location.hash = "/costumes";
-              }}
-            >
+            <a className="button" href="/costumes" onClick={onClose}>
               Khám phá tủ đồ <ArrowRight size={17} />
-            </Button>
+            </a>
           }
         >
           Thêm một thiết kế hoặc một trải nghiệm yêu thích vào đây nhé.

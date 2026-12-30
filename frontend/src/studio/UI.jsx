@@ -1,4 +1,5 @@
 import { useEffect, useRef, useId } from "react";
+import { revealOnScroll } from "./reveal";
 import { motion, useIsPresent, useReducedMotion } from "motion/react";
 import {
   ArrowUpRight,
@@ -137,7 +138,7 @@ export function Modal({
 }
 export function SectionHeading({ eyebrow, title, children, link, href }) {
   return (
-    <div className="section-heading">
+    <div ref={revealOnScroll} className="section-heading">
       <div>
         <Eyebrow>{eyebrow}</Eyebrow>
         <h2>{title}</h2>

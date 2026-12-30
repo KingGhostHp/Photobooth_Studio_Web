@@ -2,6 +2,12 @@
 
 Ngày: 04/11/2026. Đây là tài liệu phiên bản hiện tại; `docs/project/` là khảo sát trước rework.
 
+## Đường dẫn và SEO
+
+- Năm trang công khai dùng `/`, `/costumes`, `/packages`, `/photobooth`, `/lookbook`. Liên kết cũ dạng `/#/costumes?category=co-phuc` vẫn mở đúng bộ lọc. Trang `/admin` và `/lookup` có `noindex` và được loại khỏi sitemap.
+- Khi đổi tên miền, sửa `origin` trong [src/seo.js](../../frontend/src/seo.js) thành địa chỉ HTTPS công khai không có dấu `/` ở cuối. Cập nhật `APP_ORIGIN` trên Render cho khớp. Nếu đổi nhận diện, thay ảnh chia sẻ [aura-studio.jpg](../../frontend/public/brand/aura-studio.jpg) kích thước 1200 × 630.
+- Trong thư mục `frontend`, chạy `node --test test/*.test.js`, `npm run build` và `npm run preview`. Kiểm tra mã nguồn HTML của từng đường dẫn, `/robots.txt` và `/sitemap.xml`. Vite tạo HTML chứa metadata cho từng trang, React tải danh mục qua API. Vercel dùng `cleanUrls` để mở trực tiếp các trang này, giữ nguyên proxy `/api/*`.
+
 ## Hướng sản phẩm
 
 Hạ tầng hiện tại hỗ trợ [Prisma Postgres với Render và Vercel](prisma-postgres.md). Xem hướng dẫn này trước khi chuyển dữ liệu hoặc thay `DATABASE_URL`.

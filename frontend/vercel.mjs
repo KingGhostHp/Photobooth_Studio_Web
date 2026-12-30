@@ -9,6 +9,7 @@ if (
 }
 
 export const config = {
+  cleanUrls: true,
   framework: "vite",
   buildCommand: "npm run build",
   outputDirectory: "dist",

@@ -5,24 +5,34 @@ import { api, stored, save } from "./studio/api";
 import {
   Header,
   Footer,
+  Hero,
   Home,
   Collection,
   Packages,
-  Photobooth,
   Lookbook,
   ProductDetails,
   PackageOptions,
 } from "./studio/Storefront";
 import { ErrorState, Empty } from "./studio/UI";
 import { Wordmark } from "./studio/Brand";
+import { pages, updateMetadata } from "./seo";
 import Checkout from "./studio/Checkout";
+import Photobooth from "./studio/Photobooth";
 import Lookup from "./studio/Lookup";
 const Admin = lazy(() => import("./studio/Admin"));
 function locationRoute() {
-  const hash = window.location.hash.slice(1) || "/";
-  const [path, query = ""] = hash.split("?");
-  return { path, query };
+  const { pathname, search } = window.location;
+  return { path: pathname.replace(/\/$/, "") || "/", query: search.slice(1) };
 }
+
+// Existing bookmarks and links from older CMS banners use /#/route.
+function upgradeBookmark() {
+  const hash = window.location.hash.slice(1);
+  if (Object.hasOwn(pages, hash.split("?")[0])) {
+    window.history.replaceState(null, "", hash);
+  }
+}
+upgradeBookmark();
 export default function App() {
   const [location, setLocation] = useState(locationRoute);
   const admin = location.path === "/admin";
@@ -54,13 +64,30 @@ export default function App() {
   const [toast, setToast] = useState("");
   useEffect(() => {
     const handler = () => {
+      upgradeBookmark();
       setLocation(locationRoute());
       setProduct(null);
       setPkg(null);
       window.scrollTo({ top: 0, behavior: "instant" });
     };
+    const navigate = (event) => {
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey ||
+          event.shiftKey || event.altKey) return;
+      const link = event.target.closest("a[href]");
+      if (!link || link.target || link.hasAttribute("download") || link.hash ||
+          link.origin !== window.location.origin || !Object.hasOwn(pages, link.pathname)) return;
+      event.preventDefault();
+      if (link.href !== window.location.href) window.history.pushState(null, "", link.href);
+      handler();
+    };
+    document.addEventListener("click", navigate);
+    window.addEventListener("popstate", handler);
     window.addEventListener("hashchange", handler);
-    return () => window.removeEventListener("hashchange", handler);
+    return () => {
+      document.removeEventListener("click", navigate);
+      window.removeEventListener("popstate", handler);
+      window.removeEventListener("hashchange", handler);
+    };
   }, []);
   const load = useCallback(async () => {
     setError(null);
@@ -100,16 +127,7 @@ export default function App() {
     try { localStorage.removeItem("aura-visitor-v2"); } catch { /* storage unavailable */ }
   }, []);
   useEffect(() => {
-    const titles = {
-      "/": "Studio & Wardrobe",
-      "/costumes": "Tủ trang phục",
-      "/packages": "Gói chụp",
-      "/photobooth": "Đặt lịch Photobooth",
-      "/lookbook": "Lookbook",
-      "/lookup": "Tra cứu lịch hẹn",
-      "/admin": "Quản trị studio",
-    };
-    document.title = `${titles[location.path] || "Khám phá"} — Aura Studio`;
+    updateMetadata(location.path);
   }, [location.path]);
   const add = (item) => {
     if (item.type !== "costume" && cart.some((i) => i.type !== "costume")) {
@@ -207,6 +225,7 @@ export default function App() {
             openCart={() => setCartOpen(true)}
           />
           <main id="main-content" tabIndex="-1">
+            {location.path === "/" && <Hero />}
             {error ? (
               <div className="container page-space">
                 <ErrorState error={error} retry={load} />

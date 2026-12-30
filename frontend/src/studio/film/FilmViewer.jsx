@@ -21,7 +21,7 @@ export function HomeFilm() {
 export function FilmViewer({ frames, selected }) {
   const canvas = useRef(null);
   const [scene, setScene] = useState(null);
-  const [status, setStatus] = useState("loading");
+  const [status, setStatus] = useState(() => window.IntersectionObserver ? "loading" : "error");
   const [playing, setPlaying] = useState(() =>
     selected == null && !window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   const failed = status === "error";
